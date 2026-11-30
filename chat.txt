@@ -1,0 +1,1672 @@
+
+if a Cloud / Ceilometer Sensor working on airport is on but its not recording any value what does it mean
+
+When an airport ceilometer is powered on but not recording any values, it indicates a communication dropout, optical blockage, or internal hardware/software fault—meaning it cannot reliably detect or transmit cloud base heights.
+Because ceilometers use laser light (LIDAR) to measure cloud height and vertical visibility, a blank reading usually points to one of the following issues:
+
+1. Optical Blockage (Most Common)
+
+• Dirty or Obstructed Window: Heavy dust, bird droppings, snow, ice, or thick condensation on the protective glass window can block the laser beam from exiting or returning.
+• Window Heater/Blower Failure: If the built-in blower or heater fails during cold or humid weather, fog or frost will build up on the lens and blind the sensor.
+
+2. Data & Communication Failure
+
+• Broken Data Link: The sensor may be measuring clouds normally, but a severed cable, loose connector, or faulty serial/network converter is stopping the data from reaching the Automated Weather Observing System (AWOS) or control tower display.
+• Software Freeze: The internal processing board or the airport’s central weather computer may have hung, requiring a system reboot.
+
+3. Internal Hardware Degradation
+
+• Laser Diode Failure: The laser transmitter has a limited lifespan; if it degrades or burns out, the unit stays powered on but sends out no pulse to bounce off the clouds.
+• Receiver/Detector Fault: The avalanche photodiode (receiver) may have failed, leaving the sensor unable to read returning laser light.
+
+4. Extreme Atmospheric Conditions (Temporary)
+
+• Dense Fog or Heavy Precipitation: In rare cases of extreme fog, heavy rain, or blowing dust, the laser beam scatters so quickly near the ground that the sensor cannot define a cloud base and outputs a "no value" or missing-data flag (often shown as /// or M in METAR reports).
+
+What Happens Next at an Airport?
+
+• METAR Reporting: The automated weather report will automatically flag the sky condition as missing (e.g., /// instead of cloud height).
+• Manual Backup: If the airport has certified human weather observers on duty, they will manually estimate the cloud ceiling and visibility and enter it into the system until technicians inspect the ceilometer.
+                    
+       
+doesnt it mean the sky is clear, no cloud?
+
+No, a blank or missing value does not mean the sky is clear.
+When a ceilometer is working properly and detects no clouds, it actively reports a specific "clear sky" code—never a blank or missing reading.
+
+Clear Sky vs. Sensor Malfunction
+
+Because aviation safety depends on knowing the difference between "no clouds" and "a broken sensor," weather systems strictly separate the two:
+
+What the Sensor Sees	What Gets Reported	Meaning
+Clear Sky (No clouds up to its range limit, typically 12,000–25,000 ft)	CLR, SKC, or NCD (No Cloud Detected)	The laser fired, scanned the sky, and confirmed nothing is there.
+System Fault / Blockage	Blank, ///, or M (Missing)	The system cannot verify what is in the sky because data is missing or invalid.
+
+
+Why It Works This Way
+
+• Active Confirmation: A working ceilometer sends out a continuous stream of data packets every few seconds. Even when the sky is completely blue, the data packet still contains a status message saying "Laser OK, Window Clean, Clouds = None."
+• Fail-Safe Design: If the display shows nothing at all (blank/null), it means that data stream has stopped or the sensor's self-diagnostics have flagged an error (like a dirty lens or dead laser), so the system hides the value rather than falsely telling pilots the sky is clear.
+If you're troubleshooting a specific unit, let me know:
+• The ceilometer brand/model (e.g., Vaisala CL31/CL51, Campbell Scientific)
+• Any status codes or LED colors showing on the unit
+I can help you pinpoint the exact fault.
+
+what column in dataset would i found it:
+CREATEDATE	SITE	INSTANT 1ST CLOUD (FT)	INSTANT 2ND CLOUD (FT)	INSTANT 3RD CLOUD (FT)	VERVIS (FT)	CLOUDBASE (FT)	ST	DETSTAT	AMOUNT1	AMOUNT2	AMOUNT3	AMOUNT4	BASE1 (FT)	BASE2 (FT)	BASE3 (FT)	BASE4 (FT)	OCTA1	OCTA2	OCTA3	OCTA4	TYPE1	TYPE2	TYPE3	TYPE4	STATUS	CLOUD DATA
+
+In your dataset, you should check DETSTAT, STATUS, and CLOUD DATA first—these columns hold the sensor's health flags and the explicit "clear sky" codes.
+Here is how your columns break down between sensor health, clear sky indicators, and actual cloud measurements:
+
+1. Sensor Health & Error Flags (Check these first)
+
+• DETSTAT (Detection Status): This is the most important column for your question. In Vaisala and standard airport ceilometer logs, this code tells you why cloud heights are blank:
+	• 0: No significant backscatter (Sky is clear).
+	• 1, 2, or 3: Cloud bases detected (1, 2, or 3 layers).
+	• 4: Full obscuration (e.g., dense fog, heavy snow—laser couldn't see a defined cloud base, so it reports vertical visibility in VERVIS instead).
+	• 5 or -1 / Error Codes: Hardware fault, dirty window, or laser failure.
+• STATUS: System-level status flag (e.g., OK, WARN, ERR, MISSING, or hardware alarm codes). If this shows an error or is blank alongside everything else, the sensor isn't communicating properly.
+
+2. Clear Sky Indicators (No Clouds vs. Broken Sensor)
+
+If the sensor is working fine and the sky is clear, the height columns (BASE1, CLOUDBASE) will be blank or 0////, but these columns will actively confirm a clear sky:
+• CLOUD DATA: Usually contains the raw METAR-style sky string. If the sky is clear, you will see NCD (No Cloud Detected), CLR, or SKC here. If the sensor is broken, you will see /// or an empty string.
+• AMOUNT1 / OCTA1: Will report 0 (0 oktas = 0/8 sky coverage) or NCD when the sky is clear, whereas a broken sensor leaves them null/blank.
+
+3. Quick Diagnostic Guide for Your Rows
+
+
+Scenario	DETSTAT	STATUS	CLOUD DATA	BASE1 / CLOUDBASE
+Sky is truly clear	0	OK	NCD or CLR	Blank or ///
+Dense fog (no distinct cloud)	4	OK or WARN	VV///	Blank (VERVIS has a number)
+Sensor is faulty / blocked	5 (or error code)	ERR / ALARM	/// or Blank	Blank
+Data link dropped	Blank / Null	Blank / Null	Blank / Null	Blank / Null
+
+If you paste 2 or 3 sample rows from your dataset (including the blank ones), I can tell you the exact sensor model and decode what each status flag means.
+
+does this code snippit has the above features :
+selected_raw_columns = {
+    "pw": [
+        "CREATEDATE", "SITE", "VISIBILITY 1A", "VISIBILITY 10A", "WXNWS",
+        "WMOINS", "WMO15A", "RAIN INTENSITY (MM/H)", "RAIN SUM (MM)",
+        "SNOW SUM (MM)", "BACKGROUND LUMINANCE (CD/M²)", "ST",
+    ],
+    "ptu": [
+        "CREATEDATE", "SITE", "PAINS (HPA)", "ST", "QNH AERODROME (HPA)",
+        "TREND", "TENDENCY", "TEMP (°C)", "ST.1", "RH (%)", "DEWPOINT (°C)",
+    ],
+    "vis": [
+        "CREATEDATE", "SITE", "RVR_1A", "ST", "RVR_10A", "MOR_1A",
+        "MOR_10A", "VIS1A", "VIS10A", "BLINS",
+    ],
+    "wind": [
+        "CREATEDATE", "SITE", "WS2A (KT)", "ST", "WS10A (KT)",
+        "WD2A", "WD10A", "GUST_SPEED (KT)",
+    ],
+    "cloud": [
+        "CREATEDATE", "SITE", "VERVIS (FT)", "ST", "DETSTAT",
+        "CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)",
+        "BASE4 (FT)", "OCTA1", "OCTA2", "OCTA3", "OCTA4", "TYPE1",
+        "TYPE2", "TYPE3", "TYPE4",
+    ],
+}
+
+Partially—it includes DETSTAT, ST, and OCTA1, which are enough to tell a clear sky from a broken sensor, though it drops STATUS and CLOUD DATA.
+Here is how your "cloud" list handles the diagnostic columns from your raw file:
+
+What You Kept (Enough to Diagnose)
+
+• DETSTAT: Your primary indicator. It tells you whether the sensor detected clear sky (0), cloud layers (1–3), fog obscuration (4), or a hardware/laser fault (5 or error codes).
+• ST: Short for Status (common in Vaisala AviMet / AWOS logs). It tracks sensor health and data validity (e.g., OK, WARN, ERR, or numerical status flags).
+• OCTA1 & VERVIS (FT): Secondary confirmation. A clear sky will show 0 in OCTA1 with DETSTAT = 0, whereas dense fog will populate VERVIS (FT) with DETSTAT = 4.
+
+What Was Dropped (Optional to Add Back)
+
+• STATUS & CLOUD DATA: Your snippet filters these out. While DETSTAT and ST already give you the technical sensor state, CLOUD DATA contains the final human-readable METAR string (like NCD, CLR, or ///).
+• AMOUNT1–AMOUNT4: Dropped, though OCTA1–OCTA4 holds the exact same sky-coverage information in numeric oktas (0–8).
+
+Recommended Adjustment
+
+If you want the easiest way to filter out broken-sensor rows without decoding numeric DETSTAT or ST flags, add "STATUS" and "CLOUD DATA" back to your "cloud" list:
+python
+    "cloud": [
+        "CREATEDATE", "SITE", "VERVIS (FT)", "ST", "DETSTAT",
+        "CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)",
+        "BASE4 (FT)", "OCTA1", "OCTA2", "OCTA3", "OCTA4", "TYPE1",
+        "TYPE2", "TYPE3", "TYPE4", "STATUS", "CLOUD DATA",
+    ],
+Use code with caution.
+If you're cleaning this data for analytics or machine learning, let me know your goal and I can share a quick pandas filter to separate true clear-sky rows from faulty sensor dropouts.
+
+if all related features are suggesting the sky is clear but the vertical visibilty column record is missing then what should be done
+
+You should leave VERVIS (FT) as missing/null (or ignore it)—do not treat it as an error or fill it with a number.
+In aviation weather datasets, VERVIS (Vertical Visibility) is mutually exclusive with a clear sky. By design, a ceilometer only records a value in VERVIS when the sky is completely obscured from the ground up (such as during dense fog, heavy snow, or a sandstorm) and no distinct cloud base can be found.
+
+How VERVIS (FT) Behaves Across Weather Conditions
+
+
+Sky Condition	DETSTAT	BASE1 / CLOUDBASE	VERVIS (FT)	Why?
+Clear Sky	0	Missing / ///	Missing / ///	There is no fog or cloud blocking upward sight.
+Normal Clouds	1, 2, 3	Has height (e.g., 2500)	Missing / ///	Distinct cloud bases exist, so vertical visibility isn't used.
+Dense Fog / Obscured	4	Missing / ///	Has value (e.g., 200)	Sky is obscured; VERVIS replaces cloud height.
+
+
+What You Should Do in Your Data Pipeline
+
+• For Data Cleaning / Filtering: Do not drop rows just because VERVIS (FT) is missing. If DETSTAT == 0 and ST == 'OK' (or valid), the row is 100% healthy.
+• For Machine Learning / Modeling:
+	• Do not impute VERVIS with 0 (in aviation, 0 ft vertical visibility means zero visibility/thick fog, which is the exact opposite of a clear sky).
+	• Instead, fill missing VERVIS values with a sentinel value larger than the sensor's max range (e.g., 99999 or 25000 ft) to represent "unlimited vertical visibility," or drop the VERVIS column if you only care about cloud base heights.
+If you are preparing this dataset for machine learning or statistical analysis, let me know what you are trying to predict or model so I can suggest the best encoding strategy for these conditional weather columns.
+
+yes i am trying to train a lstm model that predicts cloud vertical visibilty and follow are the input features i have choosen :
+
+    "cloud": [
+        "CREATEDATE", "SITE", "VERVIS (FT)", "ST", "DETSTAT",
+        "CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)",
+        "BASE4 (FT)", "OCTA1", "OCTA2", "OCTA3", "OCTA4", "TYPE1",
+        "TYPE2", "TYPE3", "TYPE4", "STATUS", "CLOUD DATA",
+    ],
+
+To train an LSTM to predict Vertical Visibility (VERVIS (FT)), I recommend framing it as a two-stage problem (classification + regression) or using a sentinel cap with masking—do not train a standard regression LSTM directly on raw VERVIS values.
+Because VERVIS is only populated during rare sky-obscuration events (DETSTAT == 4, like dense fog or heavy precipitation) and is NaN >95% of the time, feeding raw NaNs or zeros into an LSTM will break gradient updates or ruin predictions.
+
+1. How to Handle the Target (VERVIS (FT))
+
+Choose one of these two strategies depending on how your downstream system uses the output:
+• Option A: Two-Stage Architecture (Recommended)
+	• Stage 1 (Binary Classifier): Predict whether sky obscuration will occur (is_obscured = 1 when DETSTAT == 4 or VERVIS is not null; 0 otherwise).
+	• Stage 2 (Regressor): Predict the exact VERVIS (FT) height only when Stage 1 triggers (or train with a masked loss function like MSE multiplied by is_obscured, so NaN rows contribute 0 loss).
+• Option B: Single Regression with Physical Cap
+	• Replace missing VERVIS values (when ST == 'OK' and DETSTAT != 4) with your ceilometer's maximum ceiling range (typically 25000 or 12000 ft, representing unlimited vertical visibility).
+	• Crucial: Drop any rows where ST or STATUS indicates a broken sensor so the model doesn't learn sensor faults as clear sky.
+
+2. Feature Engineering for Your Input Columns
+
+Your "cloud" dictionary mixes raw text, status flags, and conditional heights. Clean them before feeding them into the LSTM:
+
+Column(s)	Action for LSTM	Why?
+ST, STATUS	Filter, then drop	Use them to remove faulty sensor rows during preprocessing, then drop them so the LSTM doesn't memorize error flags.
+CLOUD DATA	Drop	It is a raw METAR text string (NCD, FEW020, VV002) that duplicates DETSTAT, OCTA, and BASE.
+BASE1–4, CLOUDBASE	Cap NaNs at max range	When clear (DETSTAT == 0), fill NaNs with 25000 (max sensor range) rather than 0 (which means ground-level fog).
+OCTA1–4	Fill NaNs with 0	Unlike heights, 0 oktas genuinely means 0/8 cloud cover (clear sky).
+TYPE1–4	One-hot or label encode	Encode cloud types (e.g., CB, TCU, ST, None), filling NaNs as a "None" category.
+CREATEDATE	Cyclical encoding	Convert timestamp into sin/cos of hour of day and day of year (fog/low VERVIS is heavily driven by diurnal cooling cycles).
+SITE	One-hot / Embedding	Keep if training across multiple airports; drop if training for a single airport.
+
+
+3. Bring In Your Other Sensor Groups (pw, ptu, vis, wind)
+
+Predicting VERVIS using only the "cloud" columns will struggle because vertical visibility drops when ground-level fog or heavy precipitation forms—which happens before the ceilometer registers a VERVIS reading.
+Include these high-signal features from your other dictionaries:
+• From "ptu": TEMP (°C) and DEWPOINT (°C) -> compute TEMP - DEWPOINT (dewpoint spread). When this approaches 0°C, fog and low VERVIS are imminent.
+• From "vis": MOR_1A, MOR_10A, RVR_1A (Horizontal visibility drops right alongside vertical visibility).
+• From "pw": RAIN INTENSITY (MM/H), SNOW SUM (MM), WMOINS (Heavy precipitation directly lowers VERVIS).
+• From "wind": WS2A (KT), WS10A (KT) (Calm winds allow radiation fog to form; sudden gusts clear it).
+If you'd like, let me know:
+• Your prediction horizon (e.g., 15 mins ahead vs. 6 hours ahead)
+• Your data sampling interval (e.g., 1-minute or 10-minute rows)
+I can provide a PyTorch or TensorFlow/Keras preprocessing & masked-loss template tailored to your dataframe.
+
+prediction horizon is 30 min ahead and data sampling interval is 15 sec
+
+With a 15-second sampling interval and a 30-minute prediction horizon, your target is 120 time steps ahead (30 mins × 4 samples/min).
+At 15-second resolution, raw sensor readings have significant high-frequency noise (e.g., laser backscatter fluctuations), and long input sequences can slow down LSTM training. I recommend resampling or smoothing your inputs and using a Two-Head LSTM (Classification + Masked Regression) so the model handles both clear skies (NaN VERVIS) and sudden fog/obscuration events accurately.
+
+1. Sequence & Window Setup for 15-Second Data
+
+• Prediction Offset (horizon): 120 steps (30 minutes).
+• Input Lookback Window (seq_len): Use the past 30 to 60 minutes of history (120 to 240 steps).
+	• Pro Tip: Feeding 240 steps into an LSTM works well, or you can downsample to 1-minute averages (30–60 steps lookback, 30 steps ahead) to reduce laser noise and speed up training by 4x without losing fog-formation trends.
+• Rolling Derivatives (Crucial at 15s intervals): Add 10-minute and 30-minute rolling differences (diff(40) and diff(120)) for Dewpoint Spread (TEMP - DEWPOINT) and Horizontal Visibility (MOR_1A). Falling visibility and shrinking dewpoint spread are the strongest 30-minute precursors to VERVIS drops.
+
+2. Preprocessing & Target Construction (Python/Pandas)
+
+python
+import numpy as np
+import pandas as pd
+
+MAX_CEILING_FT = 25000.0  # Sensor max range for clear sky
+HORIZON_STEPS = 120       # 30 mins at 15-sec intervals
+
+def prepare_vervis_data(df):
+    df = df.sort_values("CREATEDATE").copy()
+    
+    # 1. Filter out faulty sensor rows (keep only valid observations)
+    # Adjust 'OK' / valid ST codes to match your exact dataset values
+    valid_mask = df["STATUS"].isin(["OK", "NORMAL"]) | (df["DETSTAT"].isin([0, 1, 2, 3, 4]))
+    df = df[valid_mask].reset_index(drop=True)
+    
+    # 2. Target Engineering (at t + 120 steps)
+    # Mask = 1 when VERVIS is actually active (DETSTAT == 4 or VERVIS not null)
+    df["vervis_active"] = df["VERVIS (FT)"].notna().astype(np.float32)
+    df["vervis_clean"] = df["VERVIS (FT)"].fillna(0.0).astype(np.float32)
+    
+    # Shift targets 30 mins (120 steps) into the future
+    df["target_active"] = df["vervis_active"].shift(-HORIZON_STEPS)
+    df["target_vervis"] = df["vervis_clean"].shift(-HORIZON_STEPS)
+    
+    # 3. Feature Engineering (at time t)
+    # Cap cloud heights at MAX_CEILING_FT when clear (DETSTAT == 0), never 0!
+    height_cols = ["CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)", "BASE4 (FT)"]
+    for col in height_cols:
+        df[col] = df[col].fillna(MAX_CEILING_FT)
+        
+    # Fill oktas with 0 (true 0/8 cloud cover)
+    octa_cols = ["OCTA1", "OCTA2", "OCTA3", "OCTA4"]
+    df[octa_cols] = df[octa_cols].fillna(0.0)
+    
+    # Add high-signal meteorological features (if merged with ptu & vis)
+    if "TEMP (°C)" in df.columns and "DEWPOINT (°C)" in df.columns:
+        df["dewpoint_spread"] = df["TEMP (°C)"] - df["DEWPOINT (°C)"]
+        df["spread_trend_15m"] = df["dewpoint_spread"].diff(60).fillna(0.0)
+        
+    if "MOR_1A" in df.columns:
+        df["vis_trend_15m"] = df["MOR_1A"].diff(60).fillna(0.0)
+        
+    # Cyclical time encoding (diurnal fog cycles)
+    dt = pd.to_datetime(df["CREATEDATE"])
+    seconds_in_day = dt.dt.hour * 3600 + dt.dt.minute * 60 + dt.dt.second
+    df["sin_time"] = np.sin(2 * np.pi * seconds_in_day / 86400.0)
+    df["cos_time"] = np.cos(2 * np.pi * seconds_in_day / 86400.0)
+    
+    # Drop trailing rows where future target is NaN
+    df = df.dropna(subset=["target_active"]).reset_index(drop=True)
+    return df
+Use code with caution.
+
+3. Two-Head LSTM Architecture & Masked Loss (PyTorch)
+
+Because VERVIS is only present during obscuration events, this model outputs two values at every prediction:
+1. prob_obscured: Probability (0 to 1) that vertical visibility will be restricted in 30 minutes.
+2. pred_vervis: Estimated height in feet (trained only on rows where target_active == 1 so clear-sky rows don't corrupt the height regression).
+python
+import torch
+import torch.nn as nn
+
+class VervisLSTM(nn.Module):
+    def __init__(self, num_features, hidden_size=64, num_layers=2):
+        super().__init__()
+        self.lstm = nn.LSTM(
+            input_size=num_features,
+            hidden_size=hidden_size,
+            num_layers=num_layers,
+            batch_first=True,
+            dropout=0.2
+        )
+        # Head 1: Will sky obscuration (VERVIS) happen in 30 mins?
+        self.cls_head = nn.Linear(hidden_size, 1)
+        # Head 2: What will the VERVIS height (scaled 0-1) be?
+        self.reg_head = nn.Sequential(
+            nn.Linear(hidden_size, 1),
+            nn.Sigmoid()  # Keeps output bounded between 0 and MAX_CEILING_FT
+        )
+
+    def forward(self, x):
+        # x shape: (batch, seq_len, num_features)
+        out, _ = self.lstm(x)
+        last_hidden = out[:, -1, :]  # Take final 15-sec step representation
+        logits = self.cls_head(last_hidden).squeeze(-1)
+        height_scaled = self.reg_head(last_hidden).squeeze(-1)
+        return logits, height_scaled
+
+def masked_vervis_loss(logits, pred_height, target_active, target_height_scaled, pos_weight=10.0):
+    # 1. Classification loss (pos_weight handles rare fog/obscuration events)
+    bce = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=logits.device))
+    cls_loss = bce(logits, target_active)
+    
+    # 2. Masked Regression loss (only penalize height error when VERVIS is actually active)
+    mse = (pred_height - target_height_scaled) ** 2
+    masked_mse = (mse * target_active).sum() / (target_active.sum() + 1e-6)
+    
+    return cls_loss + masked_mse
+Use code with caution.
+
+Key Training Checks for Your Dataset
+
+• Check Class Imbalance: Count df["vervis_active"].value_counts(). If 1s make up less than 2% of your dataset, increase pos_weight in BCEWithLogitsLoss (e.g., num_zeros / num_ones) so the model doesn't just predict "clear sky" every time.
+• Prevent Data Leakage: Always split your train/validation/test sets chronologically (e.g., first 70% of dates for train, next 15% val, last 15% test)—never randomly shuffle 15-second overlapping windows.
+If you'd like, let me know:
+• Whether you are using PyTorch or TensorFlow/Keras
+• Roughly how many months/years of data you have (and whether you are merging pw, ptu, vis, and wind)
+I can write the windowed dataset loader and multi-sensor merge script for your exact setup.
+
+i am using pytorch. data is from june 2024 to january 2026
+
+With 19 months of 15-second data (June 2024 to January 2026), you have roughly 3.3 million rows per airport site.
+At that scale, pre-building sliding windows into a standard NumPy array will consume over 50 GB of RAM. Instead, you should use a lazy-indexing PyTorch Dataset that slices directly from a contiguous tensor on the fly, paired with merge_asof to safely align your 5 sensor streams (cloud, pw, ptu, vis, wind) without timestamp drift.
+
+1. Memory-Safe Multi-Sensor Merge (merge_asof)
+
+Airport sensors often log a second or two apart (e.g., 12:00:01 vs. 12:00:00). Use pd.merge_asof with a 15-second tolerance so rows align cleanly without creating artificial NaNs:
+python
+import numpy as np
+import pandas as pd
+
+def merge_airport_sensors(dfs_dict, site_name):
+    """
+    Merges cloud, pw, ptu, vis, and wind dataframes for a single site.
+    """
+    # Filter by site and sort by timestamp
+    cleaned = {}
+    for name, df in dfs_dict.items():
+        sub = df[df["SITE"] == site_name].copy()
+        sub["CREATEDATE"] = pd.to_datetime(sub["CREATEDATE"])
+        sub = sub.sort_values("CREATEDATE").drop_duplicates("CREATEDATE")
+        # Rename 'ST' to avoid column collisions across sensors
+        if "ST" in sub.columns:
+            sub = sub.rename(columns={"ST": f"ST_{name}"})
+        cleaned[name] = sub
+
+    # Start with cloud as the master timeline
+    merged = cleaned["cloud"]
+    for name in ["pw", "ptu", "vis", "wind"]:
+        if name in cleaned:
+            other = cleaned[name].drop(columns=["SITE"], errors="ignore")
+            merged = pd.merge_asof(
+                merged,
+                other,
+                on="CREATEDATE",
+                direction="nearest",
+                tolerance=pd.Timedelta("15s")
+            )
+    return merged.reset_index(drop=True)
+Use code with caution.
+
+2. Zero-Copy PyTorch Dataset (Prevents OOM on 3.3M Rows)
+
+Instead of duplicating 120-step windows in memory, store the feature matrix once (float32, ~400 MB total) and slice windows inside __getitem__. It also verifies that no time gaps (e.g., sensor outages) exist inside a window:
+python
+import torch
+from torch.utils.data import Dataset, DataLoader
+from sklearn.preprocessing import RobustScaler
+
+class LazyVervisDataset(Dataset):
+    def __init__(self, features, target_active, target_vervis, timestamps, seq_len=120, horizon=120):
+        self.X = torch.tensor(features, dtype=torch.float32)
+        self.y_act = torch.tensor(target_active, dtype=torch.float32)
+        self.y_ver = torch.tensor(target_vervis, dtype=torch.float32)
+        self.seq_len = seq_len
+        self.horizon = horizon
+        
+        # Precompute valid indices (where there are no missing data gaps > 30s)
+        ts_sec = timestamps.astype("int64") // 10**9
+        total_span = (seq_len + horizon) * 15
+        # Valid if time elapsed from start of window to target matches expected 15s grid
+        valid_start = np.where((ts_sec[seq_len + horizon:] - ts_sec[:-seq_len - horizon]) <= total_span + 60)[0]
+        self.valid_indices = valid_start
+
+    def __len__(self):
+        return len(self.valid_indices)
+
+    def __getitem__(self, idx):
+        start = self.valid_indices[idx]
+        end = start + self.seq_len
+        target_idx = end + self.horizon - 1
+        
+        return (
+            self.X[start:end],          # Shape: (120, num_features)
+            self.y_act[target_idx],     # Scalar: 0 or 1
+            self.y_ver[target_idx]      # Scalar: scaled VERVIS height
+        )
+Use code with caution.
+
+3. Chronological Split & Training Loop (June 2024 – Jan 2026)
+
+With 19 months spanning two monsoon/winter cycles (June 2024 – Jan 2026), split chronologically so your validation and test sets include full seasonal fog/rain events without leaking future data:
+• Train: June 2024 – July 2025 (14 months — covers a full annual weather cycle)
+• Validation: August 2025 – October 2025 (3 months)
+• Test: November 2025 – January 2026 (3 months — captures peak winter fog season)
+python
+# 1. Chronological Split
+train_df = df[df["CREATEDATE"] < "2025-08-01"]
+val_df   = df[(df["CREATEDATE"] >= "2025-08-01") & (df["CREATEDATE"] < "2025-11-01")]
+test_df  = df[df["CREATEDATE"] >= "2025-11-01"]
+
+# 2. Scale features (fit ONLY on train_df; RobustScaler handles sensor spikes well)
+feature_cols = [c for c in train_df.columns if c not in ["CREATEDATE", "SITE", "ST_cloud", "STATUS", "CLOUD DATA", "vervis_active", "vervis_clean", "target_active", "target_vervis"]]
+
+scaler = RobustScaler()
+X_train = scaler.fit_transform(train_df[feature_cols].fillna(0))
+X_val   = scaler.transform(val_df[feature_cols].fillna(0))
+X_test  = scaler.transform(test_df[feature_cols].fillna(0))
+
+# Scale target VERVIS to [0, 1] using max obscuration range (e.g., 5000 ft)
+MAX_VERVIS_SCALE = 5000.0
+train_ds = LazyVervisDataset(X_train, train_df["vervis_active"].values, train_df["vervis_clean"].values / MAX_VERVIS_SCALE, train_df["CREATEDATE"].values)
+val_ds   = LazyVervisDataset(X_val,   val_df["vervis_active"].values,   val_df["vervis_clean"].values / MAX_VERVIS_SCALE,   val_df["CREATEDATE"].values)
+
+# Use num_workers=4 and pin_memory=True for fast GPU streaming
+train_loader = DataLoader(train_ds, batch_size=512, shuffle=True, num_workers=4, pin_memory=True)
+val_loader   = DataLoader(val_ds,   batch_size=512, shuffle=False, num_workers=4, pin_memory=True)
+Use code with caution.
+
+Practical Tips for Training on This Dataset
+
+• Stride During Training: With 15-second steps, consecutive rows are 99% identical. You can slice self.valid_indices = self.valid_indices[::4] (1-minute stride) for train_ds to make each epoch 4x faster while still using the full 15-second resolution inside every window.
+• Evaluation Metrics: Do not rely on standard accuracy or overall RMSE (which will look artificially good due to clear-sky rows). Track PR-AUC / F1-score on the classification head (target_active) and MAE in feet specifically on rows where target_active == 1.
+If you'd like, let me know:
+• How many airport sites (SITE) are in your files (single airport vs. multi-airport)
+• Your GPU/CPU hardware setup
+I can help you tune the batch size, hidden dimensions, and evaluation script to get the best performance on rare fog/low-visibility events.
+
+i have lucknow airport runway 27. and i have intel i5 13450hx cpu and 4050 gpu
+
+For Lucknow Airport (Chaudhary Charan Singh International Airport, VILK) Runway 27, your dataset sits right in the Indo-Gangetic Plain—meaning your VERVIS events are dominated by dense winter radiation fog (December–February) and intense monsoon squalls (July–September).
+Your Intel i5-13450HX + RTX 4050 (6 GB VRAM) is well-suited for this single-site 3.3M-row dataset, provided you use Mixed Precision (FP16) and a strided DataLoader so you don't bottleneck your 6 GB VRAM or CPU workers.
+
+1. Lucknow (VILK) Runway 27 Domain Tuning
+
+Because Lucknow experiences extreme seasonal shifts between 45°C summer clear skies and near-zero visibility winter fog:
+• Keep Your Chronological Split (Nov 2025 – Jan 2026 Test Set): Testing on Nov 2025 – Jan 2026 evaluates your model directly on a full peak winter fog season at Runway 27, while June 2024 – July 2025 ensures the training set has already seen the 2024–2025 winter fog and two monsoons.
+• Prioritize Radiation Fog Precursors: At Runway 27, winter fog forms rapidly after sunset when radiative cooling drops temperatures to the dewpoint under calm winds. Make sure these features are included in feature_cols:
+	• TEMP (°C) - DEWPOINT (°C) (Dewpoint depression) and its 30-minute rate of change (diff(120)).
+	• BACKGROUND LUMINANCE (CD/M²) (From "pw" — captures sunset/sunrise transitions directly affecting radiative cooling).
+	• WS2A (KT) and WD2A (At Lucknow, light easterly/northeasterly winds bring Indo-Gangetic moisture that triggers dense fog, whereas stronger westerly winds disperse it).
+	• RVR_1A and MOR_1A (Runway 27 Visual Range drops minutes before vertical visibility collapses).
+
+2. Hardware-Optimized PyTorch Settings (i5-13450HX + RTX 4050 6GB)
+
+
+Parameter	Recommended Value	Why for Your Hardware
+batch_size	512 (or 1024 with AMP)	Fits comfortably in 6 GB VRAM while saturating the RTX 4050 Tensor Cores.
+Precision	torch.cuda.amp.autocast()	Cuts VRAM usage in half and speeds up LSTM training ~2x on Ada Lovelace (4050) GPUs.
+num_workers	4 (Windows) or 6 (Linux)	Your i5-13450HX has 10 cores (6P + 4E); 4–6 workers feed the 4050 without RAM overhead.
+Train Stride	stride = 4 (1-min step)	Reduces 2.4M train windows to ~600k overlapping windows—each epoch runs in ~15–20 seconds on an RTX 4050.
+Model Size	hidden_size=128, num_layers=2	Large enough to capture multi-sensor fog dynamics without overfitting a single runway.
+
+
+3. Complete Training Loop with Mixed Precision (AMP) & VILK Evaluation
+
+Drop this directly into your PyTorch script on your RTX 4050:
+python
+import torch
+import torch.nn as nn
+from torch.cuda.amp import autocast, GradScaler
+from sklearn.metrics import average_precision_score, mean_absolute_error
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# 1. Compute exact class imbalance weight from your VILK training set
+num_pos = train_df["vervis_active"].sum()
+num_neg = len(train_df) - num_pos
+pos_weight = min(num_neg / (num_pos + 1e-6), 50.0)  # Cap at 50 to keep gradients stable
+print(f"VILK RWY 27 Obscuration Events: {int(num_pos)} | pos_weight: {pos_weight:.2f}")
+
+model = VervisLSTM(num_features=len(feature_cols), hidden_size=128, num_layers=2).to(device)
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="max", factor=0.5, patience=2)
+scaler = GradScaler()
+
+# 2. Fast FP16 Training Loop
+for epoch in range(1, 21):
+    model.train()
+    train_loss = 0.0
+    
+    for x_batch, y_act, y_ver in train_loader:
+        x_batch = x_batch.to(device, non_blocking=True)
+        y_act = y_act.to(device, non_blocking=True)
+        y_ver = y_ver.to(device, non_blocking=True)
+        
+        optimizer.zero_grad(set_to_none=True)
+        with autocast():
+            logits, pred_ver = model(x_batch)
+            loss = masked_vervis_loss(logits, pred_ver, y_act, y_ver, pos_weight=pos_weight)
+            
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+        scaler.step(optimizer)
+        scaler.update()
+        train_loss += loss.item()
+
+    # 3. Validation (Track PR-AUC for fog detection & MAE in feet for VERVIS height)
+    model.eval()
+    all_probs, all_act, all_pred_ft, all_true_ft = [], [], [], []
+    with torch.no_grad():
+        for x_batch, y_act, y_ver in val_loader:
+            x_batch = x_batch.to(device, non_blocking=True)
+            with autocast():
+                logits, pred_ver = model(x_batch)
+                probs = torch.sigmoid(logits)
+            all_probs.append(probs.cpu())
+            all_act.append(y_act)
+            all_pred_ft.append(pred_ver.cpu() * MAX_VERVIS_SCALE)
+            all_true_ft.append(y_ver * MAX_VERVIS_SCALE)
+
+    probs = torch.cat(all_probs).numpy()
+    acts = torch.cat(all_act).numpy()
+    pred_ft = torch.cat(all_pred_ft).numpy()
+    true_ft = torch.cat(all_true_ft).numpy()
+
+    pr_auc = average_precision_score(acts, probs)
+    active_mask = acts == 1
+    vervis_mae = mean_absolute_error(true_ft[active_mask], pred_ft[active_mask]) if active_mask.any() else 0.0
+    
+    scheduler.step(pr_auc)
+    print(f"Epoch {epoch:02d} | Loss: {train_loss/len(train_loader):.4f} | Val PR-AUC: {pr_auc:.4f} | VERVIS MAE: {vervis_mae:.1f} ft")
+Use code with caution.
+
+One Crucial Check Before Running
+
+Run print(df["VERVIS (FT)"].describe()) on your Runway 27 data first. If VERVIS (FT) is recorded in meters instead of feet despite the column header (or capped at a specific ICAO limit like 2000 ft / 600 m), adjust MAX_VERVIS_SCALE to match the true max() value in your training split so your Sigmoid output covers the exact range.
+If you run into any data formatting quirks (like mixed string/float values in OCTA or TYPE columns, or Windows DataLoader multiprocessing errors), share the traceback or sample values and I'll help you fix them right away.
+
+design a detailed step by step instructions.md file that would help me in building this model. the markdown file should be extremely detailed written. give each and evry instruction to follow. it should be like business requirement report that could each and every aspect of the project to be followed. there is constraint on the length of the md file. make it as big as possible do not missing any point. smallest of smallest point should be mentions in it
+
+Below is a comprehensive, end-to-end Business & Technical Requirements Document (instructions.md) tailored specifically for building, validating, and deploying your 30-Minute Ahead Vertical Visibility (VERVIS) Prediction System at Lucknow Airport (VILK) Runway 27 on your Intel i5-13450HX + NVIDIA RTX 4050 (6 GB VRAM) workstation.
+You can copy and save the entire block below directly as instructions.md in your project root directory.
+markdown
+# BUSINESS & TECHNICAL REQUIREMENTS SPECIFICATION (BTRS)
+## Project Title: 30-Minute Ahead Cloud Vertical Visibility (`VERVIS`) Forecasting System
+**Target Location:** Chaudhary Charan Singh International Airport (ICAO: VILK), Lucknow — Runway 27 (RWY 27)  
+**Temporal Coverage:** June 1, 2024 – January 31, 2026 (19 Months)  
+**Sampling Frequency:** 15-Second Intervals (`Δt = 15s`)  
+**Forecast Horizon:** 30 Minutes Ahead (`T + 120` time steps)  
+**Compute Target:** Intel Core i5-13450HX CPU + NVIDIA GeForce RTX 4050 Laptop GPU (6 GB VRAM)  
+**Framework:** PyTorch (CUDA 12.x with Automatic Mixed Precision `FP16`)  
+
+---
+
+## 1. EXECUTIVE SUMMARY & BUSINESS PROBLEM STATEMENT
+
+### 1.1 Operational Context
+Chaudhary Charan Singh International Airport (VILK), located in the Indo-Gangetic Plain, experiences severe seasonal meteorological transitions. During the winter season (December–February), intense nocturnal radiative cooling combined with high boundary-layer moisture produces dense radiation fog, causing rapid collapses in Runway Visual Range (RVR) and Vertical Visibility (`VERVIS`). During the monsoon season (July–September), convective squalls and heavy precipitation similarly obscure the sky.
+
+### 1.2 Problem Definition
+Standard Automated Weather Observing Systems (AWOS) report current sensor observations. However, Air Traffic Control (ATC), airline dispatchers, and Instrument Landing System (ILS CAT-III) operations require **proactive 30-minute lead-time warnings** before vertical visibility degrades below operational minima.
+
+### 1.3 Core Modeling Challenge (Zero-Inflation & Conditional Mutually Exclusive Targets)
+In aviation ceilometer telemetry (e.g., Vaisala CL31/CL51), **Vertical Visibility (`VERVIS (FT)`) is mutually exclusive with clear skies and distinct cloud layers**:
+* When the sky is clear (`DETSTAT = 0`) or distinct cloud bases are measurable (`DETSTAT ∈ {1, 2, 3}`), `VERVIS (FT)` is **legitimately `NaN` / blank**.
+* `VERVIS (FT)` is populated **only** when the sky is completely obscured from the surface upward (`DETSTAT = 4`), typically during dense fog, heavy rain, or dust storms.
+* Treating `NaN` values as `0` would instruct the model that every clear-sky day has `0 ft` visibility (thick ground fog). Conversely, dropping `NaN` rows would destroy temporal continuity and leave the model unable to predict the *onset* of fog from clear conditions.
+
+### 1.4 Solution Architecture
+To solve conditional target sparsity without corrupting temporal sequences, this system implements a **Dual-Head Multi-Sensor Long Short-Term Memory (Two-Head LSTM)** network:
+1. **Head 1 (Classification — Sky Obscuration Probability):** Predicts $P(\text{Obscuration}_{t+120} = 1 \mid X_{t-119:t})$, the probability that vertical visibility will be restricted 30 minutes in the future.
+2. **Head 2 (Masked Regression — Vertical Visibility Height):** Predicts $\widehat{\text{VERVIS}}_{t+120} \in [0, \text{MAX\_VERVIS}]$ in feet, trained using a **masked MSE loss** so gradients are computed strictly on active obscuration events while preserving continuous hidden-state propagation across clear-sky periods.
+
+---
+
+## 2. SYSTEM ARCHITECTURE & REPOSITORY STRUCTURE
+
+Create the following standardized directory hierarchy before writing any code:
+
+```text
+vilk_rwy27_vervis_forecasting/
+├── data/
+│   ├── raw/                        # Immutable raw CSV/Parquet exports (cloud, pw, ptu, vis, wind)
+│   ├── interim/                    # Site-filtered, deduplicated, merged single-runway parquet
+│   └── processed/                  # Scaled tensors, feature metadata JSON, split indices
+├── configs/
+│   └── config.yaml                 # All hyperparameters, paths, thresholds, and column definitions
+├── src/
+│   ├── __init__.py
+│   ├── ingestion.py                # Raw sensor loading, site filtering, and asof merging
+│   ├── quality_control.py          # Sensor health checks (DETSTAT, ST, STATUS) & physical bounds
+│   ├── feature_engineering.py      # Dewpoint spread, rolling gradients, cyclical time, cloud encoding
+│   ├── dataset.py                  # Zero-copy lazy-slicing PyTorch Dataset & gap validation
+│   ├── model.py                    # Dual-Head LSTM architecture & Masked BCE+MSE loss function
+│   ├── train.py                    # FP16 AMP training loop, gradient clipping, early stopping
+│   ├── evaluate.py                 # PR-AUC, F1, Lead-Time Confusion Matrix, & Active MAE in feet
+│   └── inference.py                # Real-time 30-min rolling inference pipeline & alert thresholds
+├── artifacts/
+│   ├── checkpoints/                # Best model weights (best_vervis_lstm.pt)
+│   ├── scalers/                    # Fitted RobustScaler & feature column ordering (scaler.joblib)
+│   └── reports/                    # Loss curves, PR curves, threshold calibration tables
+├── instructions.md                 # This Business & Technical Requirements Document
+└── requirements.txt                # Pinned Python dependencies
+```
+
+---
+
+## 3. HARDWARE & ENVIRONMENT SPECIFICATION
+
+### 3.1 Workstation Hardware Allocation
+* **CPU:** Intel Core i5-13450HX (10 Cores: 6 Performance-cores + 4 Efficiency-cores, 16 Threads).
+  * *Allocation Rule:* Set PyTorch `DataLoader` `num_workers=4` on Windows (to avoid `spawn` memory duplication) or `num_workers=6` on Linux/WSL2.
+* **GPU:** NVIDIA GeForce RTX 4050 Laptop GPU (6 GB GDDR6 VRAM, Ada Lovelace Architecture).
+  * *Allocation Rule:* Enable `torch.cuda.amp.autocast(dtype=torch.float16)` and `GradScaler()` to halve VRAM consumption (~1.4 GB peak usage at `batch_size=512`) and leverage 4th-Gen Tensor Cores.
+* **System RAM:** 16 GB+ DDR5.
+  * *Allocation Rule:* With ~3.3 million 15-second rows across 19 months, pre-allocating 3D sliding windows `(N, 120, F)` in NumPy would consume **>50 GB RAM** and crash the system. The pipeline **must** store a single contiguous 2D `float32` matrix (~400 MB) and slice windows lazily inside `Dataset.__getitem__`.
+
+### 3.2 Environment Setup Instructions
+Execute the following commands in your terminal to create an isolated environment:
+
+```bash
+conda create -n vilk_vervis python=3.10 -y
+conda activate vilk_vervis
+pip install torch torchvision torchaudio --index-url https://pytorch.org
+pip install pandas numpy pyarrow fastparquet scikit-learn scipy pyyaml joblib matplotlib seaborn tqdm
+```
+
+Verify GPU visibility before proceeding:
+```bash
+python -c "import torch; print('CUDA Available:', torch.cuda.is_available(), '| Device:', torch.cuda.get_device_name(0))"
+```
+
+---
+
+## 4. DATA DICTIONARY & MULTI-SENSOR SCHEMA REQUIREMENTS
+
+All five AWOS sensor subsystems for **Lucknow Runway 27** must be ingested. Do **not** rely solely on the ceilometer (`cloud`) table; thermodynamic and visibility precursors from `ptu`, `vis`, `pw`, and `wind` provide critical 15-to-30-minute early signals before fog reaches the ceilometer beam.
+
+### 4.1 Ceilometer Sensor (`cloud`)
+
+| Column Name | Data Type | Operational Meaning | Pipeline Handling Rule |
+| :--- | :--- | :--- | :--- |
+| `CREATEDATE` | Datetime | Observation timestamp (15s interval) | Parse to UTC/IST consistent `datetime64[ns]`, master timeline |
+| `SITE` | String | Sensor location identifier | Filter strictly for Lucknow Runway 27 (`RWY27` / `VILK_27`) |
+| `VERVIS (FT)` | Float | Vertical visibility during sky obscuration | **Target Variable.** Keep `NaN` during clear/cloudy skies |
+| `ST` / `STATUS` | String/Int | Sensor hardware health flag | Filter out faulty/error rows; drop before model input |
+| `DETSTAT` | Int | Detection status (`0`=Clear, `1-3`=Layers, `4`=Obscured, `5+`=Fault) | Filter out `>=5`; keep as numeric/one-hot feature |
+| `CLOUDBASE (FT)` | Float | Lowest cloud base height | Fill `NaN` (when `DETSTAT==0`) with `MAX_CEILING_FT` (`25000.0`) |
+| `BASE1`–`BASE4 (FT)` | Float | Cloud layer heights 1 through 4 | Fill `NaN` (when healthy) with `MAX_CEILING_FT` (`25000.0`) |
+| `OCTA1`–`OCTA4` | Float/Int | Sky coverage in oktas (`0` to `8`, `9`=obscured) | Fill `NaN` with `0.0` (true zero cloud cover) |
+| `TYPE1`–`TYPE4` | String | Cloud genus (`CB`, `TCU`, `ST`, `SC`, etc.) | Encode `CB`/`TCU` convective flags; map `NaN` to `"NONE"` |
+| `CLOUD DATA` | String | Raw METAR sky string (`NCD`, `CLR`, `VV002`, `///`) | Use to audit `///` sensor dropouts; drop before model input |
+
+### 4.2 Present Weather Sensor (`pw`)
+
+| Column Name | Operational Meaning | Pipeline Handling Rule |
+| :--- | :--- | :--- |
+| `VISIBILITY 1A` / `10A` | 1-min & 10-min present weather visibility | Retain both; forward-fill gaps $\le 60\text{s}$ |
+| `WXNWS` / `WMOINS` / `WMO15A` | WMO weather codes (fog=40–49, rain=60–69, drizzle=50–59) | Extract binary flags: `is_fog_code`, `is_precip_code` |
+| `RAIN INTENSITY (MM/H)` | Instantaneous rainfall rate | Retain; high rain intensity directly depresses `VERVIS` |
+| `RAIN SUM (MM)` / `SNOW SUM` | Accumulated precipitation | Retain `RAIN SUM (MM)`; drop `SNOW SUM` if constant `0` at VILK |
+| `BACKGROUND LUMINANCE (CD/M²)` | Ambient sky brightness | **Critical Feature:** Captures dusk/dawn radiative cooling onset |
+
+### 4.3 Pressure, Temperature, Humidity (`ptu`)
+
+| Column Name | Operational Meaning | Pipeline Handling Rule |
+| :--- | :--- | :--- |
+| `TEMP (°C)` | Ambient dry-bulb air temperature | Retain; compute rolling cooling rate |
+| `DEWPOINT (°C)` | Dewpoint temperature | Retain; compute `TEMP - DEWPOINT` |
+| `RH (%)` | Relative humidity (`0–100%`) | Retain; clip physical range `[0, 100]` |
+| `PAINS (HPA)` / `QNH AERODROME` | Station & sea-level pressure | Retain `QNH AERODROME (HPA)` and `TENDENCY` |
+
+### 4.4 Runway Visual Range & Visibility (`vis`)
+
+| Column Name | Operational Meaning | Pipeline Handling Rule |
+| :--- | :--- | :--- |
+Use code with caution.
+| RVR_1A / RVR_10A | 1-min & 10-min Runway 27 Visual Range | Critical Feature: Horizontal RVR drops minutes before VERVIS |
+| MOR_1A / MOR_10A | Meteorological Optical Range | Retain both and compute MOR_1A - MOR_10A trend |
+| VIS1A / VIS10A / BLINS | Visibility & background luminance | Retain VIS1A, VIS10A |
+
+4.5 Wind Sensor (wind)
+
+
+Column Name	Operational Meaning	Pipeline Handling Rule
+WS2A (KT) / WS10A (KT)	2-min & 10-min wind speed in knots	Critical Feature: Calm winds (<3 kt) allow fog; gusts disperse it
+WD2A / WD10A	Wind direction in degrees (0–360°)	Convert to sin(WD) and cos(WD) (captures moist easterly flow)
+GUST_SPEED (KT)	Peak wind gust	Fill NaN with WS2A (KT) when no gust is active
+
+
+5. STEP-BY-STEP DATA INGESTION & QUALITY CONTROL (src/ingestion.py & src/quality_control.py)
+
+
+Step 5.1 Site Verification & Deduplication
+
+1. Load all five sensor tables (cloud, pw, ptu, vis, wind).
+2. Inspect df["SITE"].unique() across all tables and filter strictly to the identifier corresponding to Lucknow Runway 27.
+3. Convert CREATEDATE to pd.to_datetime(..., errors="coerce"). Drop any row with NaT timestamps.
+4. Sort each dataframe ascending by CREATEDATE and execute .drop_duplicates(subset=["CREATEDATE"], keep="last").
+
+Step 5.2 Sensor Health Filtering (Distinguishing Clear Sky from Broken Sensor)
+
+1. Never treat a blank VERVIS (FT) alone as a sensor fault.
+2. Identify healthy rows in cloud using explicit status indicators:
+	• Keep rows where DETSTAT is in {0, 1, 2, 3, 4} AND ST/STATUS is not in {"ERR", "ERROR", "FAIL", "ALARM", "MISSING"} AND CLOUD DATA does not equal "///" when DETSTAT is null.
+3. For rows identified as sensor faults/dropouts:
+	• Set all feature columns in that row to NaN so faulty readings are never mistaken for clear skies (0 clouds).
+	• If a sensor dropout lasts $\le 4$ steps ($\le 60\text{ seconds}$), forward-fill (ffill(limit=4)).
+	• If a dropout lasts $> 60\text{ seconds}$, leave as NaN so the LazyVervisDataset gap detector automatically excludes any training window crossing that outage.
+
+Step 5.3 Multi-Sensor Timeline Alignment (merge_asof)
+
+Because independent AWOS sensors may log timestamps 1–3 seconds apart (e.g., 04:15:01 vs. 04:15:00), do not use an exact inner join.
+1. Use cloud as the left (master) dataframe.
+2. Iteratively merge pw, ptu, vis, and wind onto cloud using:
+   python merged = pd.merge_asof( left_df, right_df, on="CREATEDATE", direction="nearest", tolerance=pd.Timedelta("15s") )    
+3. Verify post-merge row count matches the deduplicated cloud row count (~3.3 million rows).
+
+Step 5.4 Target Unit Audit (VERVIS (FT) Scale Verification)
+
+Before normalizing the regression target, run an exploratory summary on merged["VERVIS (FT)"].dropna():
+• Verify whether values are recorded in feet (e.g., 100 to 2500 ft) or meters (e.g., 30 to 600 m) despite the column label.
+• Record the exact 99.9th percentile / sensor ceiling cap (typically 2000.0 ft or 2500.0 ft for ICAO ceilometer vertical visibility) and assign it to MAX_VERVIS_SCALE in configs/config.yaml.
+
+6. FEATURE ENGINEERING SPECIFICATION (src/feature_engineering.py)
+
+All rolling windows and differences must be computed strictly backward-looking (causal) to prevent future data leakage.
+
+6.1 Domain-Specific Thermodynamic & Fog Precursor Features
+
+1. Dewpoint Depression (dewpoint_spread):
+$$\text{dewpoint_spread}_t = \text{TEMP}_t - \text{DEWPOINT}_t$$
+Physical rationale: Radiation fog at Lucknow forms when $\text{dewpoint_spread} \to 0^\circ\text{C}$.
+2. Cooling & Saturation Rates (15-min and 30-min gradients):
+	• temp_diff_15m = TEMP.diff(60) (60 steps $\times$ 15s = 15 mins)
+	• spread_diff_15m = dewpoint_spread.diff(60)
+	• spread_diff_30m = dewpoint_spread.diff(120)
+3. Horizontal Visibility Collapse Rates:
+	• rvr_diff_10m = RVR_1A.diff(40)
+	• mor_diff_10m = MOR_1A.diff(40)
+	• vis_ratio = VIS1A / (VIS10A + 1.0) (Values $< 1.0$ indicate rapidly deteriorating visibility).
+4. Wind Vector & Stagnation Features:
+	• wind_sin = np.sin(np.deg2rad(WD2A))
+	• wind_cos = np.cos(np.deg2rad(WD2A))
+	• is_calm_wind = (WS2A < 3.0).astype(float) (Boundary-layer stagnation indicator).
+5. Cloud Layer Imputation & Aggregation:
+	• Replace NaN in CLOUDBASE (FT) and BASE1–BASE4 (FT) with 25000.0 (representing unobstructed ceiling up to max sensor range).
+	• Replace NaN in OCTA1–OCTA4 with 0.0.
+	• Compute total_oktas = OCTA1 + OCTA2 + OCTA3 + OCTA4 (clipped at 8.0).
+	• Encode has_convective_cloud = 1.0 if "CB" or "TCU" appears in TYPE1–TYPE4, else 0.0.
+6. Cyclical Diurnal & Seasonal Time Encoding:
+	• seconds_of_day = hour * 3600 + minute * 60 + second
+	• sin_tod = np.sin(2 * np.pi * seconds_of_day / 86400.0)
+	• cos_tod = np.cos(2 * np.pi * seconds_of_day / 86400.0)
+	• day_of_year = CREATEDATE.dt.dayofyear
+	• sin_doy = np.sin(2 * np.pi * day_of_year / 365.25)
+	• cos_doy = np.cos(2 * np.pi * day_of_year / 365.25)
+
+6.2 Target Construction (T + 120 Steps = 30 Minutes Ahead)
+
+1. Define binary obscuration status at each timestamp $t$:
+$$\text{vervis_active}_t = \mathbb{I}(\text{VERVIS}_t \text{ is not NaN}) \in {0, 1}$$
+2. Define clean regression value at each timestamp $t$:
+$$\text{vervis_clean}_t = \begin{cases} \text{VERVIS}_t & \text{if } \text{vervis_active}_t = 1 \ 0.0 & \text{if } \text{vervis_active}_t = 0 \end{cases}$$
+3. Shift targets backward by HORIZON_STEPS = 120 so row $t$ aligns with the ground truth at $t + 30\text{ minutes}$:
+	• target_active[t] = vervis_active[t + 120]
+	• target_vervis[t] = vervis_clean[t + 120] / MAX_VERVIS_SCALE
+4. Verify timestamp alignment: ensure CREATEDATE[t + 120] - CREATEDATE[t] == 1800 seconds (30 minutes). Any row where a sensor outage causes CREATEDATE[t + 120] - CREATEDATE[t] > 1830 seconds must be flagged as invalid (is_valid_target = False).
+
+7. CHRONOLOGICAL DATA SPLITTING & SCALING PROTOCOL
+
+
+7.1 Strict Chronological Split (Zero Temporal Leakage)
+
+Never use random train_test_split on overlapping 15-second time series. Partition the 19-month dataset strictly by calendar date:
+
+Split	Date Range	Duration	Meteorological Coverage
+Train Set	2024-06-01 to 2025-07-31	14 Months	Full 2024 Monsoon, 2024–25 Winter Fog, 2025 Summer
+Validation Set	2025-08-01 to 2025-10-31	3 Months	Late 2025 Monsoon & Post-Monsoon Transition
+Test Set	2025-11-01 to 2026-01-31	3 Months	Full Peak 2025–2026 Winter Radiation Fog Season
+
+
+7.2 Scaling Rules
+
+1. Instantiate sklearn.preprocessing.RobustScaler() (resistant to extreme optical/wind outliers).
+2. Fit scaler.fit(X_train) exclusively on the Training Set.
+3. Transform X_train, X_val, and X_test using the fitted scaler and cast all arrays to np.float32.
+4. Save the fitted scaler and exact feature_cols list to artifacts/scalers/scaler.joblib.
+
+8. PYTORCH DATASET, MODEL ARCHITECTURE & LOSS FUNCTION (src/dataset.py & src/model.py)
+
+
+8.1 Zero-Copy Lazy Window Dataset (LazyVervisDataset)
+
+• Lookback Sequence Length (seq_len): 120 steps (30 minutes of past history at 15s intervals).
+• Forecast Horizon (horizon): 120 steps (30 minutes ahead).
+• Window Contiguity Check: A window starting at index i is valid if and only if:
+$$\text{timestamp}[i + 239] - \text{timestamp}[i] \le 3630\text{ seconds}$$
+(Allows at most 30 seconds of jitter across a 60-minute total span; automatically skips sensor outage gaps).
+• Training Stride: Apply stride = 4 (1-minute step between consecutive training windows) on train_ds to reduce epoch time to ~15–20 seconds on the RTX 4050 while preserving full 15-second resolution inside every sequence. Keep stride = 1 on val_ds and test_ds for exhaustive evaluation.
+
+8.2 Dual-Head LSTM Architecture (VervisLSTM)
+
+• Input Tensor Shape: (Batch, 120, Num_Features)
+• Backbone: 2-layer Stacked LSTM (hidden_size=128, num_layers=2, dropout=0.2, batch_first=True) + Layer Normalization (nn.LayerNorm(128)) on the final hidden step out[:, -1, :].
+• Head 1 (Classification Logits): nn.Linear(128, 1) $\to$ outputs raw logit $z_t$.
+• Head 2 (Height Regression): nn.Sequential(nn.Linear(128, 64), nn.GELU(), nn.Linear(64, 1), nn.Sigmoid()) $\to$ outputs normalized height $\hat{y}_t \in [0, 1]$.
+
+8.3 Composite Masked Loss Function
+
+Let $y_{\text{act}} \in {0, 1}$ be target_active, $y_{\text{ver}} \in [0, 1]$ be target_vervis, $z$ be classification logits, and $\hat{y}_{\text{ver}}$ be predicted scaled height:
+$$\mathcal{L}{\text{total}} = \mathcal{L}{\text{BCE}}(z, y_{\text{act}}; w_{\text{pos}}) + \lambda_{\text{reg}} \cdot \frac{\sum_{i=1}^{B} y_{\text{act}, i} \cdot (\hat{y}{\text{ver}, i} - y{\text{ver}, i})^2}{\sum_{i=1}^{B} y_{\text{act}, i} + \epsilon}$$
+Where:
+• $w_{\text{pos}} = \min\left(\frac{N_{\text{neg}}}{N_{\text{pos}}}, 50.0\right)$ compensates for class imbalance between clear skies and fog events.
+• $\lambda_{\text{reg}} = 2.0$ balances regression gradient magnitude against classification BCE loss.
+• $\epsilon = 10^{-6}$ prevents division by zero when a batch contains zero obscuration events.
+
+9. TRAINING WORKFLOW & HYPERPARAMETERS (src/train.py)
+
+
+9.1 Fixed Training Configuration (configs/config.yaml)
+
+• Optimizer: torch.optim.AdamW(lr=1e-3, weight_decay=1e-4)
+• LR Scheduler: ReduceLROnPlateau(mode="max", factor=0.5, patience=2) monitoring Validation PR-AUC
+• Batch Size: 512
+• Mixed Precision: torch.cuda.amp.autocast() + GradScaler()
+• Gradient Clipping: torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+• Max Epochs: 25 with Early Stopping (patience=5 epochs without Validation PR-AUC improvement)
+• Random Seed: Fix seed = 42 across random, numpy, and torch.cuda.manual_seed_all(42)
+
+9.2 Step-by-Step Execution Checklist
+
+1. Run Ingestion & Merge: python -m src.ingestion $\to$ generates data/interim/vilk_rwy27_merged.parquet.
+2. Run Feature Engineering & Split: python -m src.feature_engineering $\to$ generates data/processed/train.parquet, val.parquet, test.parquet, and artifacts/scalers/scaler.joblib.
+3. Verify Class Balance & Baseline: Confirm pos_weight printout and verify zero NaN/Inf values in scaled feature tensors.
+4. Train Model: python -m src.train $\to$ logs epoch training loss, Validation PR-AUC, Validation F1, and Validation Active VERVIS MAE (ft); saves best weights to artifacts/checkpoints/best_vervis_lstm.pt.
+5. Evaluate on Held-Out Winter Test Set: python -m src.evaluate $\to$ evaluates on Nov 2025 – Jan 2026.
+
+10. EVALUATION METRICS & ACCEPTANCE CRITERIA (src/evaluate.py)
+
+Because clear-sky rows dominate the dataset, standard overall accuracy and overall RMSE are prohibited as primary metrics. Evaluate the model on Nov 2025 – Jan 2026 using:
+1. Classification Head Metrics (Fog / Obscuration Detection at T + 30 min):
+	• PR-AUC (Precision-Recall Area Under Curve): Primary model selection metric (target: > 0.75).
+	• F1-Score, Precision (1 - False Alarm Rate), and Recall (Probability of Detection): Evaluated across probability thresholds $\tau \in [0.1, 0.9]$ to select the optimal operational threshold $\tau^*$.
+	• Onset Lead-Time Analysis: Measure how many minutes prior to the first VERVIS observation of a fog episode the model's predicted probability crosses $\tau^*$.
+2. Regression Head Metrics (Vertical Visibility Height Accuracy):
+	• Active-Only MAE (Feet): Mean Absolute Error computed strictly where target_active == 1 (target: < 150 ft error).
+	• Active-Only RMSE (Feet): Root Mean Squared Error on active obscuration events.
+	• CAT-II / CAT-III Threshold Accuracy: Binary accuracy on whether predicted VERVIS falls below critical aviation minima (< 200 ft and < 100 ft).
+3. Persistence Baseline Comparison (Mandatory Benchmark):
+	• Compare your LSTM against a naive Persistence Baseline ($\hat{y}_{t+120} = y_t$). The LSTM must outperform Persistence on PR-AUC and fog-onset F1-score to be approved for deployment.
+
+11. REAL-TIME INFERENCE & OPERATIONAL DEPLOYMENT (src/inference.py)
+
+When running live predictions on incoming 15-second AWOS feeds at Lucknow Runway 27:
+1. Maintain a rolling circular buffer of the last 240 valid 15-second records (60 minutes total: 30 mins required to compute diff(120) gradients + 30 mins for the seq_len=120 LSTM input window).
+2. Apply the exact saved scaler.joblib transformation.
+3. Run forward pass in torch.no_grad() + model.eval() mode (latency < 5 ms per inference on RTX 4050 or CPU).
+4. Operational Decision Logic:
+	• Compute prob_obscured = torch.sigmoid(logits).item() and vervis_ft = pred_vervis.item() * MAX_VERVIS_SCALE.
+	• If prob_obscured < tau_star: Output SKY_STATUS = "NO_OBSCURATION_FORECAST", VERVIS_30MIN_FT = None.
+	• If prob_obscured >= tau_star: Output SKY_STATUS = "OBSCURATION_WARNING", VERVIS_30MIN_FT = round(vervis_ft, -1), CONFIDENCE = round(prob_obscured, 3).
+
+12. RISK MITIGATION & TROUBLESHOOTING MATRIX
+
+
+Risk / Failure Mode	Root Cause	Mandatory Mitigation
+CUDA Out of Memory (OOM) on RTX 4050	Batch size too large or forgetting torch.no_grad() during validation	Keep batch_size <= 512, use autocast(), wrap validation in with torch.no_grad():
+Windows DataLoader BrokenPipe / Hang	Multiprocessing spawn issue on Windows with large tensors	Keep num_workers=4 and guard entry point with if __name__ == "__main__":
+Model Always Predicts Clear Sky (prob ≈ 0)	Severe class imbalance (>95% clear rows)	Enforce pos_weight in BCEWithLogitsLoss and verify target_active has positive labels in train split
+Exploding Loss / NaN Gradients	Uncleaned sensor sentinel values (e.g., 99999 or -999 in raw CSVs)	Clip all physical sensor columns to realistic meteorological bounds before RobustScaler
+Overfitting to 2024 Winter	High hidden dimension on single-runway dataset	Retain dropout=0.2, weight_decay=1e-4, and monitor Validation PR-AUC early stopping
+
+
+<FollowUp>
+If you'd like, I can now generate the **complete modular Python code files** (`config.yaml`, `ingestion.py`, `feature_engineering.py`, `dataset.py`, `model.py`, `train.py`, and `evaluate.py`) so you can run the entire pipeline directly from your terminal.
+</FollowUp>
+
+i have 16 gb ram and i have already created a conda env named weather_pipe. and i want the models to trained in juypter noterbook
+
+Here is the updated, complete Business & Technical Requirements Specification (instructions.md) tailored specifically for your 16 GB RAM, your existing weather_pipe Conda environment, and a Jupyter Notebook workflow on Windows/Linux with your i5-13450HX + RTX 4050 (6 GB VRAM).
+Because you are running inside Jupyter Notebook with 16 GB system RAM, this specification explicitly includes RAM-saving garbage collection (gc.collect()), float32 downcasting, Parquet chunked loading, and num_workers=0 in DataLoader (which prevents Jupyter Notebook from freezing or duplicating your 16 GB RAM across spawned worker processes).
+Copy and save the entire block below as instructions.md.
+markdown
+# BUSINESS & TECHNICAL REQUIREMENTS SPECIFICATION (BTRS)
+## Project Title: 30-Minute Ahead Cloud Vertical Visibility (`VERVIS`) Forecasting System
+**Target Location:** Chaudhary Charan Singh International Airport (ICAO: VILK), Lucknow — Runway 27 (RWY 27)  
+**Temporal Coverage:** June 1, 2024 – January 31, 2026 (19 Months, ~3.3 Million Rows)  
+**Sampling Frequency:** 15-Second Intervals (`Δt = 15s`)  
+**Forecast Horizon:** 30 Minutes Ahead (`T + 120` time steps)  
+**Execution Environment:** Jupyter Notebook (`ipykernel`) inside Conda Environment `weather_pipe`  
+**Hardware Target:** Intel Core i5-13450HX CPU | 16 GB System RAM | NVIDIA RTX 4050 Laptop GPU (6 GB VRAM)  
+
+---
+
+## 1. EXECUTIVE SUMMARY & BUSINESS PROBLEM STATEMENT
+
+### 1.1 Operational Context
+Chaudhary Charan Singh International Airport (VILK), located in the Indo-Gangetic Plain, experiences severe seasonal visibility collapses. During winter (December–February), intense nocturnal radiative cooling under calm winds produces dense radiation fog, causing sudden drops in Runway Visual Range (RVR) and Vertical Visibility (`VERVIS`). During the monsoon season (July–September), convective squalls and heavy rainfall similarly obscure vertical visibility.
+
+### 1.2 Objective
+Automated Weather Observing Systems (AWOS) report current telemetry every 15 seconds. Air Traffic Control (ATC) and Instrument Landing System (ILS CAT-III) operations require **30-minute advance forecasts (`T + 120` steps)** of both:
+1. **Sky Obscuration Onset Probability** (whether vertical visibility will become restricted), and
+2. **Expected Vertical Visibility Height (`VERVIS` in feet)** during obscuration events.
+
+### 1.3 Core Modeling Challenge (Zero-Inflation & Mutually Exclusive Targets)
+In airport ceilometer logs (`cloud` table), **`VERVIS (FT)` is mutually exclusive with clear skies and measurable cloud layers**:
+* When the sky is clear (`DETSTAT = 0`) or distinct cloud bases exist (`DETSTAT ∈ {1, 2, 3}`), `VERVIS (FT)` is **legitimately `NaN` / blank**.
+* `VERVIS (FT)` is populated **only** when the sky is completely obscured from the surface upward (`DETSTAT = 4`), such as in dense fog or heavy precipitation.
+* Imputing `NaN` with `0` would falsely label every clear-sky day as `0 ft` visibility (dense ground fog). Dropping `NaN` rows would destroy temporal continuity and prevent the LSTM from learning the *onset* of fog from clear conditions.
+
+### 1.4 Dual-Head LSTM Architecture
+To preserve continuous 15-second sequences while predicting sparse obscuration heights, the model uses a **Two-Head Multi-Sensor LSTM**:
+* **Head 1 (Classification — Obscuration Probability):** Outputs logits $z_{t+120}$ for $P(\text{Obscuration}_{t+120} = 1 \mid X_{t-119:t})$.
+* **Head 2 (Masked Regression — Vertical Visibility Height):** Outputs normalized height $\hat{y}_{t+120} \in$ trained via a **masked MSE loss** that computes height error *only* on active obscuration rows (`target_active == 1`), while backpropagating classification gradients across all rows.
+
+---
+
+## 2. SYSTEM ARCHITECTURE & NOTEBOOK WORKFLOW STRUCTURE
+
+Organize your project directory into modular, sequential Jupyter Notebooks so intermediate datasets are saved to disk as compressed `.parquet` files—preventing 16 GB RAM exhaustion between stages:
+
+```text
+vilk_rwy27_vervis_forecasting/
+├── data/
+│   ├── raw/                             # Raw CSV/Parquet files (cloud, pw, ptu, vis, wind)
+│   ├── interim/                         # 01_merged_vilk_rwy27.parquet (~350 MB on disk)
+│   └── processed/                       # 02_train.parquet, 02_val.parquet, 02_test.parquet
+├── notebooks/
+│   ├── 01_Data_Ingestion_and_QC.ipynb          # Load, filter RWY27, QC flags, merge_asof, save Parquet
+│   ├── 02_Feature_Engineering_and_Split.ipynb  # Meteorological features, targets, split, RobustScaler
+│   ├── 03_LSTM_Training_and_Tuning.ipynb       # Lazy Dataset, Dual-Head LSTM, FP16 GPU training
+│   └── 04_Evaluation_and_Inference.ipynb       # Winter 2025-26 test evaluation, PR curves, inference
+├── artifacts/
+│   ├── checkpoints/                     # best_vervis_lstm.pt
+│   ├── scalers/                         # robust_scaler.joblib & feature_cols.json
+│   └── reports/                         # Evaluation plots & threshold calibration CSVs
+└── instructions.md                      # This Business & Technical Requirements Document
+```
+
+---
+
+## 3. HARDWARE, 16 GB RAM & `weather_pipe` ENVIRONMENT SETUP
+
+### 3.1 Registering `weather_pipe` in Jupyter Notebook
+Activate your existing `weather_pipe` Conda environment and install PyTorch (CUDA-enabled) plus Jupyter kernel bindings:
+
+```bash
+conda activate weather_pipe
+pip install torch torchvision torchaudio --index-url https://pytorch.org
+pip install pandas numpy pyarrow fastparquet scikit-learn scipy joblib matplotlib seaborn tqdm ipykernel jupyterlab
+python -m ipykernel install --user --name=weather_pipe --display-name "Python (weather_pipe)"
+```
+
+When opening any `.ipynb` file in Jupyter Lab or VS Code, select the kernel **`Python (weather_pipe)`** in the top-right corner.
+
+### 3.2 Strict 16 GB RAM & Jupyter Notebook Memory Rules
+With 19 months of 15-second data (~3.3 million rows) and 16 GB system RAM (of which Windows/OS uses ~4–5 GB, leaving **~11 GB usable RAM**), follow these mandatory rules in every notebook:
+1. **Never Pre-Build 3D Sliding Windows:** Creating a 3D array of shape `(3,300,000, 120, 35)` in `float32` requires **55.4 GB RAM** and will immediately crash your kernel. Use the **Zero-Copy `LazyVervisDataset`** which holds a single 2D tensor (`~420 MB`) and slices windows on the fly.
+2. **Downcast All Numeric Columns Immediately:** Convert all `float64` columns to `float32` and `int64` to `int32` immediately after loading. This cuts DataFrame RAM usage by **50%**.
+3. **Explicit Memory Cleanup Between Cells:** Whenever transforming or merging large DataFrames, delete intermediate variables and trigger garbage collection:
+   ```python
+   import gc
+   del raw_df
+   gc.collect()
+   ```
+4. **Set `num_workers=0` in PyTorch `DataLoader`:** On Windows inside Jupyter Notebook, `num_workers > 0` uses `spawn`, which duplicates the entire Python process and dataset tensors across CPU cores—exhausting 16 GB RAM and causing `BrokenPipeError`. Because `LazyVervisDataset` slices directly from an in-memory PyTorch tensor, **`num_workers=0` + `pin_memory=True`** runs with zero multiprocessing overhead and saturates your RTX 4050 cleanly.
+5. **GPU VRAM Management (RTX 4050 — 6 GB):** Use `torch.amp.autocast('cuda', dtype=torch.float16)` and `batch_size=512`. Peak VRAM usage will remain under **1.5 GB**.
+
+---
+
+## 4. DATA DICTIONARY & MULTI-SENSOR SCHEMA (`selected_raw_columns`)
+
+### 4.1 Ceilometer (`cloud`) — Master Timeline
+* `CREATEDATE`: Timestamp (15s interval).
+* `SITE`: Filter strictly for Lucknow Runway 27.
+* `VERVIS (FT)`: **Target Variable.** Populated during sky obscuration (`DETSTAT == 4`); `NaN` during clear/cloudy skies.
+* `ST`, `STATUS`: Hardware health flags. Used to filter out faulty sensor rows, then dropped.
+* `DETSTAT`: `0` = Clear sky, `1–3` = Cloud layers detected, `4` = Sky obscured (fog/heavy precip), `5+` = Sensor fault/dirty window.
+* `CLOUDBASE (FT)`, `BASE1`–`BASE4 (FT)`: Cloud layer heights. Fill `NaN` (when healthy) with `25000.0` ft (sensor max range)—**never `0`**.
+* `OCTA1`–`OCTA4`: Sky coverage (`0–8` oktas). Fill `NaN` with `0.0`.
+* `TYPE1`–`TYPE4`: Cloud genus (`CB`, `TCU`, `ST`, etc.). Extract binary convective flag (`CB`/`TCU`), then drop raw strings.
+* `CLOUD DATA`: Raw METAR string (`NCD`, `CLR`, `VV002`, `///`). Used to audit `///` sensor dropouts, then dropped.
+
+### 4.2 Auxiliary Weather Sensors (`pw`, `ptu`, `vis`, `wind`)
+* **`pw` (Present Weather):** `VISIBILITY 1A`, `VISIBILITY 10A`, `WXNWS`, `WMOINS`, `WMO15A`, `RAIN INTENSITY (MM/H)`, `RAIN SUM (MM)`, `BACKGROUND LUMINANCE (CD/M²)`. *(Drop `SNOW SUM (MM)` if all zeros at Lucknow).*
+* **`ptu` (Thermodynamics):** `TEMP (°C)`, `DEWPOINT (°C)`, `RH (%)`, `PAINS (HPA)`, `QNH AERODROME (HPA)`, `TREND`, `TENDENCY`.
+* **`vis` (Visibility / RVR):** `RVR_1A`, `RVR_10A`, `MOR_1A`, `MOR_10A`, `VIS1A`, `VIS10A`, `BLINS`.
+* **`wind` (Anemometer):** `WS2A (KT)`, `WS10A (KT)`, `WD2A`, `WD10A`, `GUST_SPEED (KT)`.
+
+---
+
+## 5. NOTEBOOK 1: DATA INGESTION & QUALITY CONTROL (`01_Data_Ingestion_and_QC.ipynb`)
+
+Execute the following cells sequentially inside Notebook 1:
+
+### Cell 1.1 — Load & Filter Each Sensor Table Individually (Low-RAM Pattern)
+Load one sensor table at a time, filter for Lucknow Runway 27, downcast floats to `float32`, deduplicate timestamps, and clear RAM before loading the next sensor:
+1. Read only `selected_raw_columns[sensor]` using `pd.read_csv(..., usecols=...)` or `pd.read_parquet(..., columns=...)`.
+2. Filter `df[df["SITE"] == "RUNWAY_27_ID"]` (verify exact site string via `df["SITE"].unique()`).
+3. Parse `CREATEDATE = pd.to_datetime(df["CREATEDATE"], errors="coerce")`, drop `NaT`, sort ascending, and `.drop_duplicates("CREATEDATE", keep="last")`.
+4. Rename `"ST"` to `f"ST_{sensor}"` so status flags do not collide across tables.
+
+### Cell 1.2 — Ceilometer Health Audit (Clear Sky vs. Faulty Sensor)
+1. Identify healthy ceilometer rows:
+   * `DETSTAT` is in `{0, 1, 2, 3, 4}`
+   * `ST_cloud` and `STATUS` are not error flags (`ERR`, `ALARM`, `FAIL`, `MISSING`)
+   * `CLOUD DATA` is not `"///"` when `DETSTAT` is null
+2. For rows failing health checks:
+   * Replace sensor measurements with `NaN` so broken sensor readings are never treated as clear sky.
+   * Forward-fill brief dropouts up to `limit=4` rows ($\le 60\text{ seconds}$). Leave longer outages as `NaN` so the dataset loader excludes windows spanning outages.
+
+### Cell 1.3 — Multi-Sensor Timeline Alignment (`merge_asof`)
+Use code with caution.
+Align pw, ptu, vis, and wind onto the cloud master timeline using a 15-second nearest-neighbor tolerance:
+python merged = cloud_df for name, sensor_df in [("pw", pw_df), ("ptu", ptu_df), ("vis", vis_df), ("wind", wind_df)]: sensor_df = sensor_df.drop(columns=["SITE"], errors="ignore") merged = pd.merge_asof( merged, sensor_df, on="CREATEDATE", direction="nearest", tolerance=pd.Timedelta("15s") ) del sensor_df gc.collect() 
+
+Cell 1.4 — Target Unit Audit & Save Interim Parquet
+
+1. Run print(merged["VERVIS (FT)"].dropna().describe(percentiles=[0.01, 0.5, 0.95, 0.99, 0.999])).
+2. Confirm the maximum observed VERVIS value (e.g., 2000.0 ft or 2500.0 ft) and record it as MAX_VERVIS_SCALE.
+3. Save to data/interim/01_merged_vilk_rwy27.parquet with compression="snappy". Restart kernel or run gc.collect().
+
+6. NOTEBOOK 2: FEATURE ENGINEERING & CHRONOLOGICAL SPLIT (02_Feature_Engineering_and_Split.ipynb)
+
+
+Cell 2.1 — Meteorological & Radiation Fog Feature Engineering
+
+Compute strictly causal (backward-looking) features tailored to Lucknow Runway 27:
+1. Dewpoint Depression & Cooling Rates:
+	• dewpoint_spread = TEMP (°C) - DEWPOINT (°C)
+	• spread_diff_15m = dewpoint_spread.diff(60) (60 steps = 15 mins)
+	• spread_diff_30m = dewpoint_spread.diff(120) (120 steps = 30 mins)
+	• temp_diff_15m = TEMP (°C).diff(60)
+2. Visibility & RVR Collapse Gradients:
+	• rvr_diff_10m = RVR_1A.diff(40)
+	• mor_diff_10m = MOR_1A.diff(40)
+	• vis_ratio = VIS1A / (VIS10A + 1.0)
+3. Wind Vector & Stagnation Indicators:
+	• wind_sin = np.sin(np.deg2rad(WD2A))
+	• wind_cos = np.cos(np.deg2rad(WD2A))
+	• is_calm_wind = (WS2A (KT) < 3.0).astype(np.float32)
+4. Cloud Layer Imputation & WMO Weather Flags:
+	• Fill NaN in CLOUDBASE (FT) and BASE1–BASE4 (FT) with 25000.0 (only on rows where DETSTAT is valid).
+	• Fill NaN in OCTA1–OCTA4 with 0.0; compute total_oktas = (OCTA1 + OCTA2 + OCTA3 + OCTA4).clip(0, 8).
+	• Create has_convective = 1.0 if "CB" or "TCU" is in TYPE1–TYPE4, else 0.0.
+	• Create is_wmo_fog = WMOINS.between(40, 49).astype(np.float32) and is_wmo_precip = WMOINS.between(50, 99).astype(np.float32).
+5. Cyclical Diurnal & Annual Time Features:
+	• sec_day = dt.hour * 3600 + dt.minute * 60 + dt.second
+	• sin_tod = np.sin(2 * np.pi * sec_day / 86400.0), cos_tod = np.cos(2 * np.pi * sec_day / 86400.0)
+	• sin_doy = np.sin(2 * np.pi * dt.dayofyear / 365.25), cos_doy = np.cos(2 * np.pi * dt.dayofyear / 365.25)
+
+Cell 2.2 — Target Alignment (T + 120 Steps = 30 Minutes Ahead)
+
+1. vervis_active = merged["VERVIS (FT)"].notna().astype(np.float32)
+2. vervis_clean = merged["VERVIS (FT)"].fillna(0.0).astype(np.float32)
+3. Shift targets 120 steps backward so row $t$ predicts $t + 30\text{ minutes}$:
+	• target_active = vervis_active.shift(-120)
+	• target_vervis = vervis_clean.shift(-120) / MAX_VERVIS_SCALE
+4. Drop string/diagnostic columns (SITE, STATUS, CLOUD DATA, TYPE1–TYPE4, ST_*, TREND, TENDENCY) and cast all remaining numeric features to np.float32.
+
+Cell 2.3 — Chronological Split & RobustScaler Fitting
+
+Partition strictly by date (never random shuffle):
+• Train (2024-06-01 to 2025-07-31): 14 months (covers 2024 monsoon, 2024–25 winter fog, 2025 summer).
+• Validation (2025-08-01 to 2025-10-31): 3 months (2025 monsoon & post-monsoon transition).
+• Test (2025-11-01 to 2026-01-31): 3 months (full 2025–2026 peak winter fog season).
+Fit RobustScaler() only on train_df[feature_cols], transform train, val, and test, save artifacts/scalers/robust_scaler.joblib, and export 02_train.parquet, 02_val.parquet, and 02_test.parquet.
+
+7. NOTEBOOK 3: PYTORCH MODEL & FP16 TRAINING (03_LSTM_Training_and_Tuning.ipynb)
+
+
+Cell 3.1 — Zero-Copy LazyVervisDataset (16 GB RAM Safe)
+
+• Stores X (float32 tensor, ~420 MB), target_active, and target_vervis once in RAM.
+• Precomputes valid_indices where timestamps[i + 239] - timestamps[i] <= 3630 seconds (ensuring zero sensor-outage gaps inside the 30-min lookback + 30-min forecast horizon).
+• Applies stride = 4 (1-minute step) on train_ds for fast ~15-second epochs on the RTX 4050, and stride = 1 on val_ds.
+• Uses DataLoader(..., batch_size=512, num_workers=0, pin_memory=True).
+
+Cell 3.2 — Dual-Head LSTM & Masked Loss Function
+
+• Architecture (VervisLSTM):
+	• 2-layer LSTM (input_size=len(feature_cols), hidden_size=128, num_layers=2, dropout=0.2, batch_first=True)
+	• LayerNorm(128) on final timestep hidden vector out[:, -1, :]
+	• Classification Head: Linear(128, 1) $\to$ logits
+	• Regression Head: Sequential(Linear(128, 64), GELU(), Linear(64, 1), Sigmoid()) $\to$ pred_vervis_scaled
+• Masked Loss:
+	• BCEWithLogitsLoss(pos_weight=pos_weight) on logits vs. target_active (where pos_weight = min(num_neg / num_pos, 50.0)).
+	• Masked MSE: ((pred_vervis - target_vervis) ** 2 * target_active).sum() / (target_active.sum() + 1e-6).
+	• Total Loss = cls_loss + 2.0 * masked_mse.
+
+Cell 3.3 — RTX 4050 Mixed Precision (FP16) Training Loop
+
+• Optimizer: AdamW(lr=1e-3, weight_decay=1e-4)
+• Scheduler: ReduceLROnPlateau(mode="max", factor=0.5, patience=2) tracking Validation PR-AUC
+• Gradient Clipping: clip_grad_norm_(model.parameters(), max_norm=1.0)
+• Run for up to 25 epochs with Early Stopping (patience=5), saving best model checkpoint whenever Validation PR-AUC reaches a new maximum.
+
+8. NOTEBOOK 4: EVALUATION & OPERATIONAL INFERENCE (04_Evaluation_and_Inference.ipynb)
+
+
+Cell 4.1 — Held-Out Winter 2025–2026 Test Evaluation
+
+Load best_vervis_lstm.pt and evaluate on 02_test.parquet (Nov 2025 – Jan 2026):
+1. Classification Performance: Compute PR-AUC, ROC-AUC, and plot Precision-Recall vs. Threshold $\tau \in [0.1, 0.9]$ to select optimal operational threshold $\tau^*$.
+2. Height Regression Accuracy (Active Events Only): Filter target_active == 1 and compute MAE (ft) and RMSE (ft) in actual feet (pred * MAX_VERVIS_SCALE).
+3. Persistence Baseline Comparison: Compare against $\hat{y}_{t+120} = y_t$ to verify superior 30-minute lead-time detection of fog onset.
+4. Episode Visualization: Plot a 24-hour dense winter fog episode at Lucknow Runway 27 showing actual VERVIS (FT), predicted obscuration probability, and predicted VERVIS (FT) 30 minutes ahead.
+
+9. TROUBLESHOOTING MATRIX (JUPYTER + 16 GB RAM + WINDOWS)
+
+
+Symptom	Cause	Fix
+Jupyter Kernel Dies ("Dead Kernel")	RAM exceeded 16 GB during pd.concat or window creation	Never pre-stack 3D windows; downcast to float32; run del df; gc.collect() after every step
+DataLoader Hangs or Freezes Cell	num_workers > 0 inside Jupyter Notebook on Windows	Set num_workers=0 in all DataLoader instances
+CUDA out of memory on RTX 4050	Validation run without torch.no_grad() or batch_size too high	Wrap validation in with torch.no_grad(): and keep batch_size=512 with autocast
+NaN Loss on Epoch 1	Unclipped extreme outlier in raw sensor CSV (e.g., 99999 or -999)	Clip all numeric inputs to physical bounds (or [-20, 20] post-scaling) before feeding to LSTM
+
+
+<FollowUp>
+If you'd like, I can provide the **ready-to-paste Python code cells for Notebook 1 (`01_Data_Ingestion_and_QC.ipynb`)** next so you can start merging and cleaning your Lucknow Runway 27 data immediately.
+</FollowUp>
+
+the raw data that i got is in .his file format and i want it to convert it to csv
+
+In Vaisala AviMet / airport AWOS systems, .his (History) files are actually plain-text delimited files (usually tab-delimited \t or semicolon/comma-delimited with a few metadata header lines at the top), not proprietary encrypted binaries.
+You can inspect and batch-convert all your .his files to .csv (or directly to .parquet, which saves ~75% disk space and loads 10x faster in your weather_pipe Jupyter Notebook) using the Python script below.
+
+Step 1: Inspect the First 10 Lines of One .his File
+
+Run this cell in your weather_pipe Jupyter Notebook first to confirm the exact delimiter and see whether there are metadata lines above CREATEDATE:
+python
+sample_file = r"path\to\your\sample_cloud.his"  # Replace with one of your .his files
+
+with open(sample_file, "r", encoding="utf-8", errors="replace") as f:
+    for i in range(10):
+        line = f.readline()
+        if not line:
+            break
+        print(f"Line {i}: {repr(line)}")
+Use code with caution.
+• Look for the line starting with CREATEDATE (e.g., 'CREATEDATE\tSITE\tINSTANT 1ST CLOUD (FT)...'). That tells you the exact header row and delimiter (\t, ;, or ,).
+
+Step 2: Batch Convert All .his Files to .csv (16 GB RAM Safe)
+
+Once you verify the structure, run this script to automatically detect the CREATEDATE header row, detect the delimiter, filter for Lucknow Runway 27, and convert all .his files in your folder into clean .csv files:
+python
+import glob
+import os
+import pandas as pd
+from tqdm.notebook import tqdm
+
+RAW_HIS_DIR = r"data\raw_his"       # Folder containing your .his files
+OUTPUT_CSV_DIR = r"data\raw_csv"    # Folder where .csv files will be saved
+os.makedirs(OUTPUT_CSV_DIR, exist_ok=True)
+
+def find_header_and_sep(filepath, max_lines=30):
+    """Finds the row index containing 'CREATEDATE' and detects the delimiter."""
+    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+        for idx in range(max_lines):
+            line = f.readline()
+            if not line:
+                break
+            if "CREATEDATE" in line and "SITE" in line:
+                if "\t" in line:
+                    sep = "\t"
+                elif ";" in line:
+                    sep = ";"
+                else:
+                    sep = ","
+                return idx, sep
+    raise ValueError(f"Could not find 'CREATEDATE' header in {filepath}")
+
+his_files = glob.glob(os.path.join(RAW_HIS_DIR, "**", "*.his"), recursive=True)
+print(f"Found {len(his_files)} .his files.")
+
+for filepath in tqdm(his_files, desc="Converting .his to .csv"):
+    try:
+        header_row, sep = find_header_and_sep(filepath)
+        
+        # Read in chunks to keep 16 GB RAM completely safe
+        base_name = os.path.splitext(os.path.basename(filepath))[0] + ".csv"
+        out_path = os.path.join(OUTPUT_CSV_DIR, base_name)
+        
+        first_chunk = True
+        for chunk in pd.read_csv(
+            filepath,
+            sep=sep,
+            skiprows=header_row,
+            encoding="utf-8",
+            encoding_errors="replace",
+            low_memory=False,
+            chunksize=250_000
+        ):
+            # Strip accidental whitespace from column names
+            chunk.columns = [c.strip() for c in chunk.columns]
+            
+            # Optional: Filter for Lucknow Runway 27 right here to shrink output size!
+            # Uncomment and adjust the site name once you check chunk["SITE"].unique()
+            # chunk = chunk[chunk["SITE"].str.contains("27", na=False)]
+            
+            chunk.to_csv(out_path, mode="w" if first_chunk else "a", index=False, header=first_chunk)
+            first_chunk = False
+            
+    except Exception as e:
+        print(f"Error processing {filepath}: {e}")
+Use code with caution.
+
+Pro Tip for Your 19-Month Dataset (3.3M Rows)
+
+• If your .his files are split by day or month (e.g., cloud_202406.his, cloud_202407.his), you can merge each sensor group (cloud, pw, ptu, vis, wind) directly into one .parquet file per sensor during conversion instead of hundreds of .csv files—this makes Notebook 1 run in under 10 seconds.
+• If the output looks garbled (binary bytes) when you run Step 1, it means your .his files are compressed .gz/.zip archives or proprietary binary Vaisala logs—let me know what Step 1 prints and I'll adjust the reader for that exact format.
+If you paste the first 3–5 lines printed by Step 1 (and tell me how your .his files are named/organized—e.g., one file per sensor or daily files), I can give you a one-step script that converts and combines them directly into your 5 clean sensor files.
+• 
+Vaisala
+Converting log files to CSV format - AWS310-SITE - MAWS201 - AWS310 - AWS430
+To convert binary log files to CSV format in Vaisala AWS … select Maintenance > Log File > Convert; select log files to convert; C...
+
+they are split day wise
+
+Because your .his files are split day-wise across 19 months (~580 days × 5 sensors = ~2,900 small files), writing ~2,900 separate .csv files is slow and cluttered.
+Instead, run a single consolidated script that:
+1. Groups all daily .his files by sensor type (cloud, pw, ptu, vis, wind).
+2. Filters strictly for Lucknow Runway 27 and keeps only your selected_raw_columns as it reads each daily file (keeping peak RAM under 500 MB out of your 16 GB).
+3. Saves 5 clean .csv files (or .parquet files)—one per sensor (cloud_rwy27.csv, pw_rwy27.csv, ptu_rwy27.csv, vis_rwy27.csv, wind_rwy27.csv).
+
+Step 1: Quick Check on One Daily File (Run First)
+
+Run this in your weather_pipe notebook to confirm the exact filename pattern, delimiter, and Runway 27 SITE string:
+python
+import glob, os
+import pandas as pd
+
+RAW_HIS_DIR = r"data\raw_his"  # <-- Update to your folder path
+sample_files = glob.glob(os.path.join(RAW_HIS_DIR, "**", "*.his"), recursive=True)
+print(f"Total .his files found: {len(sample_files)}")
+print("Sample filenames:", [os.path.basename(f) for f in sample_files[:5]])
+
+# Inspect first 10 lines of the first file
+with open(sample_files, "r", encoding="utf-8", errors="replace") as f:
+    for i in range(10):
+        line = f.readline()
+        if not line: break
+        print(f"Line {i}: {repr(line)}")
+Use code with caution.
+
+Step 2: Consolidate All Daily .his Files into 5 Clean Sensor .csv Files
+
+Once you verify your SITE string (e.g., if SITE contains "27" or "RWY27"), run this script to convert and combine all ~2,900 daily .his files into 5 master CSVs:
+python
+import glob
+import os
+import gc
+import pandas as pd
+from tqdm.notebook import tqdm
+
+RAW_HIS_DIR = r"data\raw_his"        # Folder with your daily .his files
+OUT_CSV_DIR = r"data\raw_csv"        # Output folder for the 5 master CSVs
+SITE_KEYWORD = "27"                  # Matches Runway 27 (e.g., 'RWY27', 'VILK27', '27')
+os.makedirs(OUT_CSV_DIR, exist_ok=True)
+
+selected_raw_columns = {
+    "pw": [
+        "CREATEDATE", "SITE", "VISIBILITY 1A", "VISIBILITY 10A", "WXNWS",
+        "WMOINS", "WMO15A", "RAIN INTENSITY (MM/H)", "RAIN SUM (MM)",
+        "SNOW SUM (MM)", "BACKGROUND LUMINANCE (CD/M²)", "ST",
+    ],
+    "ptu": [
+        "CREATEDATE", "SITE", "PAINS (HPA)", "ST", "QNH AERODROME (HPA)",
+        "TREND", "TENDENCY", "TEMP (°C)", "ST.1", "RH (%)", "DEWPOINT (°C)",
+    ],
+    "vis": [
+        "CREATEDATE", "SITE", "RVR_1A", "ST", "RVR_10A", "MOR_1A",
+        "MOR_10A", "VIS1A", "VIS10A", "BLINS",
+    ],
+    "wind": [
+        "CREATEDATE", "SITE", "WS2A (KT)", "ST", "WS10A (KT)",
+        "WD2A", "WD10A", "GUST_SPEED (KT)",
+    ],
+    "cloud": [
+        "CREATEDATE", "SITE", "VERVIS (FT)", "ST", "DETSTAT",
+        "CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)",
+        "BASE4 (FT)", "OCTA1", "OCTA2", "OCTA3", "OCTA4", "TYPE1",
+        "TYPE2", "TYPE3", "TYPE4", "STATUS", "CLOUD DATA",
+    ],
+}
+
+def find_header_and_sep(filepath, max_lines=30):
+    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+        for idx in range(max_lines):
+            line = f.readline()
+            if not line:
+                break
+            if "CREATEDATE" in line and "SITE" in line:
+                sep = "\t" if "\t" in line else (";" if ";" in line else ",")
+                return idx, sep
+    return None, None
+
+# Gather all .his files sorted chronologically by filename
+all_his_files = sorted(glob.glob(os.path.join(RAW_HIS_DIR, "**", "*.his"), recursive=True))
+
+for sensor_name, target_cols in selected_raw_columns.items():
+    # Match files belonging to this sensor (checks filename or parent folder name)
+    sensor_files = [
+        f for f in all_his_files
+        if sensor_name.lower() in os.path.basename(f).lower()
+        or sensor_name.lower() in os.path.basename(os.path.dirname(f)).lower()
+    ]
+    
+    print(f"\nProcessing sensor '{sensor_name}': {len(sensor_files)} daily files found.")
+    if not sensor_files:
+        continue
+
+    out_csv = os.path.join(OUT_CSV_DIR, f"{sensor_name}_rwy27.csv")
+    if os.path.exists(out_csv):
+        os.remove(out_csv)
+
+    first_write = True
+    total_rows = 0
+
+    for filepath in tqdm(sensor_files, desc=f"{sensor_name.upper()}"):
+        header_row, sep = find_header_and_sep(filepath)
+        if header_row is None:
+            continue
+
+        try:
+            df_day = pd.read_csv(
+                filepath,
+                sep=sep,
+                skiprows=header_row,
+                encoding="utf-8",
+                encoding_errors="replace",
+                low_memory=False
+            )
+            df_day.columns = [c.strip() for c in df_day.columns]
+
+            # Filter for Lucknow Runway 27
+            if "SITE" in df_day.columns:
+                df_day = df_day[df_day["SITE"].astype(str).str.contains(SITE_KEYWORD, na=False)]
+
+            if df_day.empty:
+                continue
+
+            # Reindex keeps exact target_cols order and safely inserts NaN if a column is missing on a day
+            df_day = df_day.reindex(columns=target_cols)
+
+            df_day.to_csv(out_csv, mode="w" if first_write else "a", index=False, header=first_write)
+            first_write = False
+            total_rows += len(df_day)
+
+        except Exception as e:
+            print(f"Skipped {os.path.basename(filepath)} due to error: {e}")
+
+    gc.collect()
+    print(f"Saved {out_csv} -> {total_rows:,} rows.")
+Use code with caution.
+
+Important Check on ST.1 in ptu
+
+Notice that your "ptu" list has both "ST" and "ST.1" (which happens when a .his file has two columns literally named ST, and pandas automatically renames the second one to ST.1). Because df.columns = [c.strip() for c in df.columns] runs right after pd.read_csv(), pandas will preserve "ST" and "ST.1" automatically.
+If your daily .his files do not have cloud, pw, ptu, vis, or wind in their filenames/folder names (for example, if they are named by sensor code like CL31_20240601.his or FD12P_20240601.his), share 5 sample filenames and I'll update the file-matching map for you.
+
+update the md files instructions
+
+Here is the updated, complete Business & Technical Requirements Specification (instructions.md) incorporating your daily-split .his file ingestion & consolidation pipeline, your 16 GB RAM constraints, your existing weather_pipe Conda environment, and your Jupyter Notebook workflow on your Intel i5-13450HX + NVIDIA RTX 4050 (6 GB VRAM) laptop.
+You can copy and save the entire block below directly as instructions.md in your project root directory.
+markdown
+# BUSINESS & TECHNICAL REQUIREMENTS SPECIFICATION (BTRS)
+## Project Title: 30-Minute Ahead Cloud Vertical Visibility (`VERVIS`) Forecasting System
+**Target Location:** Chaudhary Charan Singh International Airport (ICAO: VILK), Lucknow — Runway 27 (RWY 27)  
+**Raw Data Format:** Daily-Split Vaisala AviMet History (`.his`) Files across 5 Sensor Subsystems (`cloud`, `pw`, `ptu`, `vis`, `wind`)  
+**Temporal Coverage:** June 1, 2024 – January 31, 2026 (19 Months, ~580 Days, ~3.3 Million Rows at 15s Resolution)  
+**Sampling Frequency:** 15-Second Intervals (`Δt = 15s`)  
+**Forecast Horizon:** 30 Minutes Ahead (`T + 120` time steps)  
+**Execution Environment:** Jupyter Notebook (`ipykernel`) inside Conda Environment `weather_pipe`  
+**Hardware Target:** Intel Core i5-13450HX CPU | 16 GB System RAM | NVIDIA GeForce RTX 4050 Laptop GPU (6 GB VRAM)  
+
+---
+
+## 1. EXECUTIVE SUMMARY & BUSINESS PROBLEM STATEMENT
+
+### 1.1 Operational Context
+Chaudhary Charan Singh International Airport (VILK), located in the Indo-Gangetic Plain, experiences severe seasonal visibility collapses. During winter (December–February), intense nocturnal radiative cooling under calm winds produces dense radiation fog, causing sudden drops in Runway Visual Range (RVR) and Vertical Visibility (`VERVIS`). During the monsoon season (July–September), convective squalls and heavy rainfall similarly obscure vertical visibility.
+
+### 1.2 Operational Objective
+Automated Weather Observing Systems (AWOS) report current telemetry every 15 seconds. Air Traffic Control (ATC) and Instrument Landing System (ILS CAT-III) operations require **30-minute advance forecasts (`T + 120` steps)** of both:
+1. **Sky Obscuration Onset Probability** (whether vertical visibility will become restricted 30 minutes ahead), and
+2. **Expected Vertical Visibility Height (`VERVIS` in feet)** during obscuration events.
+
+### 1.3 Core Modeling Challenge (Zero-Inflation & Mutually Exclusive Targets)
+In airport ceilometer logs (`cloud` table), **`VERVIS (FT)` is mutually exclusive with clear skies and measurable cloud layers**:
+* When the sky is clear (`DETSTAT = 0`) or distinct cloud bases exist (`DETSTAT ∈ {1, 2, 3}`), `VERVIS (FT)` is **legitimately `NaN` / blank**.
+* `VERVIS (FT)` is populated **only** when the sky is completely obscured from the surface upward (`DETSTAT = 4`), such as during dense fog or heavy precipitation.
+* Imputing `NaN` with `0` would falsely label every clear-sky day as `0 ft` visibility (dense ground fog). Dropping `NaN` rows would destroy temporal continuity and prevent the LSTM from learning the *onset* of fog from clear conditions.
+
+### 1.4 Dual-Head LSTM Architecture
+To preserve continuous 15-second sequences while predicting sparse obscuration heights, the system implements a **Two-Head Multi-Sensor LSTM**:
+* **Head 1 (Classification — Obscuration Probability):** Outputs logits $z_{t+120}$ for $P(\text{Obscuration}_{t+120} = 1 \mid X_{t-119:t})$.
+* **Head 2 (Masked Regression — Vertical Visibility Height):** Outputs normalized height $\hat{y}_{t+120} \in$ trained via a **masked MSE loss** that computes height error *only* on active obscuration rows (`target_active == 1`), while backpropagating classification gradients across all rows.
+
+---
+
+## 2. SYSTEM ARCHITECTURE & NOTEBOOK WORKFLOW STRUCTURE
+
+Organize the project into five sequential Jupyter Notebooks so each stage reads/writes compressed intermediate files—preventing 16 GB RAM exhaustion across the ~2,900 daily `.his` files:
+
+```text
+vilk_rwy27_vervis_forecasting/
+├── data/
+│   ├── raw_his/                         # Immutable daily .his files (~580 days x 5 sensors)
+│   ├── raw_csv/                         # Consolidated single-sensor CSVs (cloud_rwy27.csv, etc.)
+│   ├── interim/                         # 01_merged_vilk_rwy27.parquet (~350 MB on disk)
+│   └── processed/                       # 02_train.parquet, 02_val.parquet, 02_test.parquet
+├── notebooks/
+│   ├── 00_HIS_to_CSV_Consolidation.ipynb       # Parse ~2,900 daily .his files -> 5 Runway 27 CSVs
+│   ├── 01_Data_Ingestion_and_QC.ipynb          # QC flags (DETSTAT/ST), merge_asof, save Parquet
+│   ├── 02_Feature_Engineering_and_Split.ipynb  # Meteorological features, targets, split, RobustScaler
+│   ├── 03_LSTM_Training_and_Tuning.ipynb       # Lazy Dataset, Dual-Head LSTM, FP16 GPU training
+│   └── 04_Evaluation_and_Inference.ipynb       # Winter 2025-26 test evaluation, PR curves, inference
+├── artifacts/
+│   ├── checkpoints/                     # best_vervis_lstm.pt
+│   ├── scalers/                         # robust_scaler.joblib & feature_cols.json
+│   └── reports/                         # Evaluation plots & threshold calibration CSVs
+└── instructions.md                      # This Business & Technical Requirements Document
+```
+
+---
+
+## 3. HARDWARE, 16 GB RAM & `weather_pipe` ENVIRONMENT SETUP
+
+### 3.1 Registering `weather_pipe` in Jupyter Notebook
+Activate your existing `weather_pipe` Conda environment and install PyTorch (CUDA-enabled) plus Jupyter kernel bindings:
+
+```bash
+conda activate weather_pipe
+pip install torch torchvision torchaudio --index-url https://pytorch.org
+pip install pandas numpy pyarrow fastparquet scikit-learn scipy joblib matplotlib seaborn tqdm ipykernel jupyterlab
+python -m ipykernel install --user --name=weather_pipe --display-name "Python (weather_pipe)"
+```
+
+When opening any `.ipynb` file in Jupyter Lab or VS Code, select the kernel **`Python (weather_pipe)`** in the top-right corner.
+
+### 3.2 Strict 16 GB RAM & Jupyter Notebook Memory Rules
+With ~2,900 daily `.his` files (~3.3 million 15-second rows) and 16 GB system RAM (of which Windows/OS consumes ~4–5 GB, leaving **~11 GB usable RAM**), adhere to these mandatory rules in every notebook:
+1. **Stream Daily `.his` Files Incrementally:** Never load all 2,900 `.his` files into a Python list of DataFrames at once. Read one daily `.his` file, filter for Runway 27, select `selected_raw_columns`, append directly to the sensor's master `.csv` on disk, and discard from RAM (`< 100 MB` peak RAM).
+2. **Never Pre-Build 3D Sliding Windows:** Creating a 3D array of shape `(3,300,000, 120, 35)` in `float32` requires **55.4 GB RAM** and will crash the kernel. Use the **Zero-Copy `LazyVervisDataset`** which holds a single 2D tensor (`~420 MB`) and slices windows on the fly.
+3. **Downcast All Numeric Columns Immediately:** Convert all `float64` columns to `float32` and `int64` to `int32` immediately after loading. This cuts DataFrame RAM usage by **50%**.
+4. **Explicit Garbage Collection Between Cells:** Delete intermediate DataFrames and invoke `gc.collect()` after every merge or transformation:
+   ```python
+   import gc
+   del temp_df
+   gc.collect()
+   ```
+5. **Set `num_workers=0` in PyTorch `DataLoader`:** On Windows inside Jupyter Notebook, `num_workers > 0` uses `spawn`, which duplicates the entire Python process and dataset tensors across CPU cores—exhausting 16 GB RAM and causing `BrokenPipeError`. Because `LazyVervisDataset` slices directly from an in-memory PyTorch tensor, **`num_workers=0` + `pin_memory=True`** runs with zero multiprocessing overhead and saturates your RTX 4050 cleanly.
+6. **GPU VRAM Management (RTX 4050 — 6 GB):** Use `torch.amp.autocast('cuda', dtype=torch.float16)` and `batch_size=512`. Peak VRAM usage remains under **1.5 GB**.
+
+---
+
+## 4. DATA DICTIONARY & MULTI-SENSOR SCHEMA (`selected_raw_columns`)
+
+### 4.1 Exact Raw Column Selection Dictionary
+Only the following columns are extracted during `.his` to `.csv` consolidation:
+
+```python
+selected_raw_columns = {
+    "pw": [
+        "CREATEDATE", "SITE", "VISIBILITY 1A", "VISIBILITY 10A", "WXNWS",
+        "WMOINS", "WMO15A", "RAIN INTENSITY (MM/H)", "RAIN SUM (MM)",
+        "SNOW SUM (MM)", "BACKGROUND LUMINANCE (CD/M²)", "ST",
+    ],
+    "ptu": [
+        "CREATEDATE", "SITE", "PAINS (HPA)", "ST", "QNH AERODROME (HPA)",
+        "TREND", "TENDENCY", "TEMP (°C)", "ST.1", "RH (%)", "DEWPOINT (°C)",
+    ],
+    "vis": [
+        "CREATEDATE", "SITE", "RVR_1A", "ST", "RVR_10A", "MOR_1A",
+        "MOR_10A", "VIS1A", "VIS10A", "BLINS",
+    ],
+    "wind": [
+        "CREATEDATE", "SITE", "WS2A (KT)", "ST", "WS10A (KT)",
+        "WD2A", "WD10A", "GUST_SPEED (KT)",
+    ],
+    "cloud": [
+        "CREATEDATE", "SITE", "VERVIS (FT)", "ST", "DETSTAT",
+        "CLOUDBASE (FT)", "BASE1 (FT)", "BASE2 (FT)", "BASE3 (FT)",
+        "BASE4 (FT)", "OCTA1", "OCTA2", "OCTA3", "OCTA4", "TYPE1",
+        "TYPE2", "TYPE3", "TYPE4", "STATUS", "CLOUD DATA",
+    ],
+}
+```
+
+### 4.2 Sensor Column Rules & Physical Semantics
+* **Ceilometer (`cloud`):**
+  * `VERVIS (FT)`: **Target Variable.** Populated during sky obscuration (`DETSTAT == 4`); `NaN` during clear/cloudy skies.
+  * `ST`, `STATUS`: Hardware health flags. Used to filter out faulty sensor rows, then dropped.
+  * `DETSTAT`: `0` = Clear sky, `1–3` = Cloud layers detected, `4` = Sky obscured (fog/heavy precip), `5+` = Sensor fault/dirty window.
+  * `CLOUDBASE (FT)`, `BASE1`–`BASE4 (FT)`: Cloud layer heights. Fill `NaN` (when healthy) with `25000.0` ft (sensor max range)—**never `0`**.
+  * `OCTA1`–`OCTA4`: Sky coverage (`0–8` oktas). Fill `NaN` with `0.0`.
+  * `TYPE1`–`TYPE4`: Cloud genus (`CB`, `TCU`, `ST`, etc.). Extract binary convective flag (`CB`/`TCU`), then drop raw strings.
+  * `CLOUD DATA`: Raw METAR string (`NCD`, `CLR`, `VV002`, `///`). Used to audit `///` sensor dropouts, then dropped.
+* **Present Weather (`pw`):** `VISIBILITY 1A/10A`, WMO codes (`WXNWS`, `WMOINS`, `WMO15A`), `RAIN INTENSITY (MM/H)`, `RAIN SUM (MM)`, and `BACKGROUND LUMINANCE (CD/M²)` (captures dusk/dawn radiative cooling onset). *(Drop `SNOW SUM (MM)` if constant zero at Lucknow).*
+Use code with caution.
+• Thermodynamics (ptu): TEMP (°C), DEWPOINT (°C), RH (%), PAINS (HPA), QNH AERODROME (HPA), TREND, TENDENCY. (Note: ST.1 is pandas' automatic rename for the second ST column in raw .his logs).
+• Visibility / RVR (vis): RVR_1A, RVR_10A, MOR_1A, MOR_10A, VIS1A, VIS10A, BLINS.
+• Wind (wind): WS2A (KT), WS10A (KT), WD2A, WD10A, GUST_SPEED (KT).
+
+5. NOTEBOOK 0: DAILY .his TO .csv CONSOLIDATION (00_HIS_to_CSV_Consolidation.ipynb)
+
+
+Cell 0.1 — Header & Delimiter Auto-Detection
+
+Vaisala AviMet .his files are plain-text delimited files containing metadata lines above the column header row (CREATEDATE). Implement find_header_and_sep(filepath):
+• Scan the first 30 lines of each .his file for the line containing both "CREATEDATE" and "SITE".
+• Auto-detect delimiter: "\t" if tab is present, ";" if semicolon is present, else ",".
+• Return (header_row_index, sep).
+
+Cell 0.2 — Daily File Grouping & Streaming Consolidation
+
+Instead of outputting ~2,900 separate CSVs, stream all daily .his files per sensor into 5 consolidated Runway 27 CSV files (cloud_rwy27.csv, pw_rwy27.csv, ptu_rwy27.csv, vis_rwy27.csv, wind_rwy27.csv):
+1. Recursively discover all *.his files in data/raw_his/ sorted chronologically by filename.
+2. Group files by sensor type (cloud, pw, ptu, vis, wind) via filename or parent folder name.
+3. For each daily .his file:
+	• Read via pd.read_csv(filepath, sep=sep, skiprows=header_row, encoding="utf-8", encoding_errors="replace", low_memory=False).
+	• Strip whitespace from column names: df_day.columns = [c.strip() for c in df_day.columns].
+	• Filter strictly for Lucknow Runway 27: df_day = df_day[df_day["SITE"].astype(str).str.contains("27", na=False)].
+	• Align schema safely using df_day = df_day.reindex(columns=selected_raw_columns[sensor]) (automatically preserves "ST" and "ST.1" in ptu and fills missing daily columns with NaN).
+	• Append directly to data/raw_csv/{sensor}_rwy27.csv (mode="w" on first file, mode="a" thereafter).
+4. Run gc.collect() after finishing each sensor group.
+
+6. NOTEBOOK 1: DATA INGESTION & QUALITY CONTROL (01_Data_Ingestion_and_QC.ipynb)
+
+
+Cell 1.1 — Load Consolidated CSVs & Deduplicate Timestamps
+
+1. Load each of the 5 CSVs from data/raw_csv/ one at a time, downcasting floats to float32.
+2. Parse CREATEDATE = pd.to_datetime(df["CREATEDATE"], errors="coerce"), drop NaT, sort ascending, and run .drop_duplicates("CREATEDATE", keep="last") (removes duplicate rows at midnight daily file boundaries).
+3. Rename "ST" to f"ST_{sensor}" (and "ST.1" to "ST_ptu_1") so status columns never collide during merging.
+
+Cell 1.2 — Ceilometer Health Audit (Clear Sky vs. Faulty Sensor)
+
+1. Identify healthy ceilometer rows:
+	• DETSTAT is in {0, 1, 2, 3, 4}
+	• ST_cloud and STATUS are not error flags (ERR, ALARM, FAIL, MISSING)
+	• CLOUD DATA is not "///" when DETSTAT is null
+2. For rows failing health checks:
+	• Set sensor feature values to NaN so broken sensor readings are never treated as clear skies.
+	• Forward-fill brief dropouts up to limit=4 rows ($\le 60\text{ seconds}$). Leave longer outages as NaN so LazyVervisDataset excludes windows spanning outages.
+
+Cell 1.3 — Multi-Sensor Timeline Alignment (merge_asof)
+
+Align pw, ptu, vis, and wind onto the cloud master timeline using a 15-second nearest-neighbor tolerance (handles 1–3 second clock drift across independent AWOS instruments):
+python merged = cloud_df for name, sensor_df in [("pw", pw_df), ("ptu", ptu_df), ("vis", vis_df), ("wind", wind_df)]: sensor_df = sensor_df.drop(columns=["SITE"], errors="ignore") merged = pd.merge_asof( merged, sensor_df, on="CREATEDATE", direction="nearest", tolerance=pd.Timedelta("15s") ) del sensor_df gc.collect() 
+
+Cell 1.4 — Target Unit Audit & Save Interim Parquet
+
+1. Run print(merged["VERVIS (FT)"].dropna().describe(percentiles=[0.01, 0.5, 0.95, 0.99, 0.999])).
+2. Confirm whether VERVIS (FT) is recorded in feet or meters and record the maximum ceiling cap (e.g., 2000.0 ft or 2500.0 ft) as MAX_VERVIS_SCALE.
+3. Save to data/interim/01_merged_vilk_rwy27.parquet with compression="snappy". Restart kernel or run gc.collect().
+
+7. NOTEBOOK 2: FEATURE ENGINEERING & CHRONOLOGICAL SPLIT (02_Feature_Engineering_and_Split.ipynb)
+
+
+Cell 2.1 — Meteorological & Radiation Fog Feature Engineering
+
+Compute strictly causal (backward-looking) features tailored to Lucknow Runway 27:
+1. Dewpoint Depression & Cooling Rates:
+	• dewpoint_spread = TEMP (°C) - DEWPOINT (°C)
+	• spread_diff_15m = dewpoint_spread.diff(60) (60 steps = 15 mins)
+	• spread_diff_30m = dewpoint_spread.diff(120) (120 steps = 30 mins)
+	• temp_diff_15m = TEMP (°C).diff(60)
+2. Visibility & RVR Collapse Gradients:
+	• rvr_diff_10m = RVR_1A.diff(40)
+	• mor_diff_10m = MOR_1A.diff(40)
+	• vis_ratio = VIS1A / (VIS10A + 1.0)
+3. Wind Vector & Stagnation Indicators:
+	• wind_sin = np.sin(np.deg2rad(WD2A))
+	• wind_cos = np.cos(np.deg2rad(WD2A))
+	• is_calm_wind = (WS2A (KT) < 3.0).astype(np.float32)
+4. Cloud Layer Imputation & WMO Weather Flags:
+	• Fill NaN in CLOUDBASE (FT) and BASE1–BASE4 (FT) with 25000.0 (only on rows where DETSTAT is valid).
+	• Fill NaN in OCTA1–OCTA4 with 0.0; compute total_oktas = (OCTA1 + OCTA2 + OCTA3 + OCTA4).clip(0, 8).
+	• Create has_convective = 1.0 if "CB" or "TCU" is in TYPE1–TYPE4, else 0.0.
+	• Create is_wmo_fog = WMOINS.between(40, 49).astype(np.float32) and is_wmo_precip = WMOINS.between(50, 99).astype(np.float32).
+5. Cyclical Diurnal & Annual Time Features:
+	• sec_day = dt.hour * 3600 + dt.minute * 60 + dt.second
+	• sin_tod = np.sin(2 * np.pi * sec_day / 86400.0), cos_tod = np.cos(2 * np.pi * sec_day / 86400.0)
+	• sin_doy = np.sin(2 * np.pi * dt.dayofyear / 365.25), cos_doy = np.cos(2 * np.pi * dt.dayofyear / 365.25)
+
+Cell 2.2 — Target Alignment (T + 120 Steps = 30 Minutes Ahead)
+
+1. vervis_active = merged["VERVIS (FT)"].notna().astype(np.float32)
+2. vervis_clean = merged["VERVIS (FT)"].fillna(0.0).astype(np.float32)
+3. Shift targets 120 steps backward so row $t$ aligns with ground truth at $t + 30\text{ minutes}$:
+	• target_active = vervis_active.shift(-120)
+	• target_vervis = vervis_clean.shift(-120) / MAX_VERVIS_SCALE
+4. Drop string/diagnostic columns (SITE, STATUS, CLOUD DATA, TYPE1–TYPE4, ST_*, TREND, TENDENCY) and cast all remaining numeric features to np.float32.
+
+Cell 2.3 — Chronological Split & RobustScaler Fitting
+
+Partition strictly by date (never random shuffle):
+• Train (2024-06-01 to 2025-07-31): 14 months (covers 2024 monsoon, 2024–25 winter fog, 2025 summer).
+• Validation (2025-08-01 to 2025-10-31): 3 months (2025 monsoon & post-monsoon transition).
+• Test (2025-11-01 to 2026-01-31): 3 months (full 2025–2026 peak winter fog season).
+Fit RobustScaler() only on train_df[feature_cols], transform train, val, and test, save artifacts/scalers/robust_scaler.joblib and feature_cols.json, and export 02_train.parquet, 02_val.parquet, and 02_test.parquet.
+
+8. NOTEBOOK 3: PYTORCH MODEL & FP16 TRAINING (03_LSTM_Training_and_Tuning.ipynb)
+
+
+Cell 3.1 — Zero-Copy LazyVervisDataset (16 GB RAM Safe)
+
+• Stores X (float32 tensor, ~420 MB), target_active, and target_vervis once in RAM.
+• Precomputes valid_indices where timestamps[i + 239] - timestamps[i] <= 3630 seconds (ensuring zero sensor-outage gaps inside the 30-min lookback + 30-min forecast horizon).
+• Applies stride = 4 (1-minute step) on train_ds for fast ~15-second epochs on the RTX 4050, and stride = 1 on val_ds.
+• Uses DataLoader(..., batch_size=512, num_workers=0, pin_memory=True).
+
+Cell 3.2 — Dual-Head LSTM & Masked Loss Function
+
+• Architecture (VervisLSTM):
+	• 2-layer LSTM (input_size=len(feature_cols), hidden_size=128, num_layers=2, dropout=0.2, batch_first=True)
+	• LayerNorm(128) on final timestep hidden vector out[:, -1, :]
+	• Classification Head: Linear(128, 1) $\to$ logits
+	• Regression Head: Sequential(Linear(128, 64), GELU(), Linear(64, 1), Sigmoid()) $\to$ pred_vervis_scaled
+• Masked Loss:
+	• BCEWithLogitsLoss(pos_weight=pos_weight) on logits vs. target_active (where pos_weight = min(num_neg / num_pos, 50.0)).
+	• Masked MSE: ((pred_vervis - target_vervis) ** 2 * target_active).sum() / (target_active.sum() + 1e-6).
+	• Total Loss = cls_loss + 2.0 * masked_mse.
+
+Cell 3.3 — RTX 4050 Mixed Precision (FP16) Training Loop
+
+• Optimizer: AdamW(lr=1e-3, weight_decay=1e-4)
+• Scheduler: ReduceLROnPlateau(mode="max", factor=0.5, patience=2) tracking Validation PR-AUC
+• Gradient Clipping: clip_grad_norm_(model.parameters(), max_norm=1.0)
+• Run for up to 25 epochs with Early Stopping (patience=5), saving best model checkpoint (artifacts/checkpoints/best_vervis_lstm.pt) whenever Validation PR-AUC reaches a new maximum.
+
+9. NOTEBOOK 4: EVALUATION & OPERATIONAL INFERENCE (04_Evaluation_and_Inference.ipynb)
+
+
+Cell 4.1 — Held-Out Winter 2025–2026 Test Evaluation
+
+Load best_vervis_lstm.pt and evaluate on 02_test.parquet (Nov 2025 – Jan 2026):
+1. Classification Performance: Compute PR-AUC, ROC-AUC, and plot Precision-Recall vs. Threshold $\tau \in [0.1, 0.9]$ to select optimal operational threshold $\tau^*$.
+2. Height Regression Accuracy (Active Events Only): Filter target_active == 1 and compute MAE (ft) and RMSE (ft) in actual feet (pred * MAX_VERVIS_SCALE).
+3. Persistence Baseline Comparison: Compare against $\hat{y}_{t+120} = y_t$ to verify superior 30-minute lead-time detection of fog onset.
+4. Episode Visualization: Plot a 24-hour dense winter fog episode at Lucknow Runway 27 showing actual VERVIS (FT), predicted obscuration probability, and predicted VERVIS (FT) 30 minutes ahead.
+
+10. TROUBLESHOOTING MATRIX (DAILY .his + JUPYTER + 16 GB RAM + WINDOWS)
+
+
+Symptom	Cause	Fix
+Daily .his file fails with ParserError	Metadata header lines vary by 1–2 lines on certain days	Always use find_header_and_sep(filepath) dynamically on every daily .his file rather than hardcoding skiprows
+Duplicate timestamps at midnight (00:00:00)	Daily .his files overlap by 1 record at day rollover	Run .drop_duplicates("CREATEDATE", keep="last") after concatenating daily logs
+Jupyter Kernel Dies ("Dead Kernel")	RAM exceeded 16 GB during pd.concat or window creation	Stream .his to CSV on disk; never pre-stack 3D windows; downcast to float32; run gc.collect()
+DataLoader Hangs or Freezes Cell	num_workers > 0 inside Jupyter Notebook on Windows	Set num_workers=0 in all DataLoader instances
+CUDA out of memory on RTX 4050	Validation run without torch.no_grad() or batch_size too high	Wrap validation in with torch.no_grad(): and keep batch_size=512 with autocast
+NaN Loss on Epoch 1	Unclipped extreme outlier in raw .his sensor log (e.g., 99999 or -999)	Clip all numeric inputs to physical bounds (or [-20, 20] post-scaling) before feeding to LSTM
