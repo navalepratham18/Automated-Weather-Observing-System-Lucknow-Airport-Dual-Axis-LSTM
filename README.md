@@ -2,6 +2,10 @@
 
 This repository contains Jupyter notebooks for exploring a data-preparation and LSTM forecasting workflow for Lucknow Airport. The notebooks focus on the **VERVIS (vertical visibility)** target and include ingestion, quality checks, feature preparation, model experiments, and evaluation.
 
+## Model architecture
+
+![Dual-Axis LSTM architecture with a shared learned representation and classification and regression heads](assets/dual-axis-lstm-architecture.png)
+
 ## Repository contents
 
 - `data/` — directory structure for local input data. Data files are not committed; add authorized source files locally before running the notebooks.
