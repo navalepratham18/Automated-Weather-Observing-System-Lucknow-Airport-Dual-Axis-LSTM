@@ -1,93 +1,94 @@
 
-# Automated Weather Observing System — Lucknow Airport Dual-Axis LSTM
+# Lucknow Airport Cloud-Base Prediction (RWY27)
 
-This repository contains Jupyter notebooks for exploring a data-preparation and LSTM forecasting workflow for Lucknow Airport. The notebooks focus on **VERVIS (vertical visibility)** and include ingestion, quality checks, feature preparation, model experiments, evaluation, and overfitting-reduction experiments.
+This repository contains a Jupyter notebook workflow for preparing weather observations and forecasting cloud-base activity and height at Lucknow Airport runway 27 (RWY27). It covers data ingestion and quality checks, feature preparation, LSTM training, evaluation, inference, and MAE-improvement experiments.
 
 ## Model architecture
 
 ![Dual-Axis LSTM architecture with a shared learned representation and classification and regression heads](assets/dual-axis-lstm-architecture.png)
 
-## Dataset overview
+## Cloud-base forecasting (RWY27)
 
-The processed dataset contains **3,129,732 observations** distributed across chronological training, validation, and test splits.
+The CloudBase workflow forecasts the activity and height of **BASE1, BASE2, and BASE3** 30 minutes ahead. Inputs are sampled every 15 seconds; the model uses 120 input steps. Heights are represented in feet (up to 25,000 ft). The data split is chronological, and the imputer and scaler are fitted on the training split only.
 
-| Split | Observations | VERVIS-active targets | VERVIS-inactive targets | Active prevalence |
+| Split | Rows | Share |
+|---|---:|---:|
+| Train | 2,150,169 | 68.70% |
+| Validation | 489,837 | 15.65% |
+| Test | 489,726 | 15.65% |
+
+Target times are split chronologically. The source observations span 17 June 2024 to 5 January 2026; the train/validation boundary is 19 July 2025 and the validation/test boundary is 12 October 2025.
+
+
+### Notebook 03: trained checkpoint and validation
+
+The standard CloudBase checkpoint was selected using mean validation PR-AUC across the three layers. Its best mean validation PR-AUC was **0.69467** (BASE1: 0.97388; BASE2: 0.74018; BASE3: 0.36993). Notebook 04 selected per-layer activity thresholds by maximizing F1 on validation data only:
+
+| Layer | Threshold | Validation precision | Validation recall | Validation F1 |
 |---|---:|---:|---:|---:|
-| Train | 2,223,202 | 45,299 | 2,177,903 | ~2.04% |
-| Validation | 529,920 | 2,714 | 527,206 | ~0.51% |
-| Test | 376,610 | 27,571 | 349,039 | ~7.32% |
-| **Total** | **3,129,732** | **75,584** | **3,054,148** | **~2.41%** |
+| BASE1 | 0.67 | 0.9256 | 0.9039 | 0.9146 |
+| BASE2 | 0.80 | 0.6390 | 0.8212 | 0.7188 |
+| BASE3 | 0.90 | 0.3535 | 0.6467 | 0.4571 |
 
-### Chronological split
+### Notebook 04: held-out test results
 
-The dataset is split chronologically to keep validation and test periods later than the training period.
+The thresholds above were applied to the held-out test split. Classification metrics below compare the model with a persistence baseline, which carries the current layer activity forward. PR-AUC and ROC-AUC summarize ranking over thresholds; precision, recall, and F1 use the listed model thresholds. Active counts are observed active-layer targets in the test set.
 
-| Split | Date range |
-|---|---|
-| Train | 17 June 2024 – 31 July 2025 |
-| Validation | 1 August 2025 – 31 October 2025 |
-| Test | 1 November 2025 – 5 January 2026 |
+| Layer | Active count | Model PR-AUC | Persistence PR-AUC | Model ROC-AUC | Model precision | Model recall | Model F1 | Persistence F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BASE1 | 120,274 | 0.9039 | 0.7328 | 0.9409 | 0.8968 | 0.7689 | 0.8280 | 0.8314 |
+| BASE2 | 22,453 | 0.5498 | 0.3434 | 0.9482 | 0.6144 | 0.4627 | 0.5278 | 0.5688 |
+| BASE3 | 4,376 | 0.2246 | 0.1191 | 0.9650 | 0.3789 | 0.2073 | 0.2679 | 0.3364 |
 
-## Model evaluation
+Height errors are reported in two ways. **Active-cloud MAE/RMSE** scores height only when the observed layer is active. **Operational-height MAE/RMSE** also includes inactive layers, represented as 25,000 ft. The comparison is against persistence:
 
-The handwritten evaluation summary reports the following classification results:
+| Layer | Active-height MAE: model / persistence | Active-height RMSE: model / persistence | Operational-height MAE: model / persistence |
+|---|---:|---:|---:|
+| BASE1 | 3,865.8 ft (1,178.3 m) / 2,828.0 ft (862.0 m) | 5,555.5 ft (1,693.3 m) / 7,098.2 ft (2,163.5 m) | 1,721.9 ft (524.8 m) / 1,239.8 ft (377.9 m) |
+| BASE2 | 3,239.4 ft (987.4 m) / 8,929.3 ft (2,721.7 m) | 4,467.8 ft (1,361.8 m) / 13,206.9 ft (4,025.5 m) | 736.0 ft (224.3 m) / 777.1 ft (236.9 m) |
+| BASE3 | 2,952.2 ft (899.8 m) / 12,690.9 ft (3,868.2 m) | 3,568.4 ft (1,087.7 m) / 15,780.8 ft (4,810.0 m) | 191.0 ft (58.2 m) / 222.9 ft (67.9 m) |
 
-| Metric | Reported value |
-|---|---:|
-| Classification accuracy | **96.24%** |
-| True positives (TP) | 20,714 |
-| True negatives (TN) | 339,925 |
-| False positives (FP) | 7,321 |
-| False negatives (FN) | 6,751 |
+The model has higher PR-AUC than persistence for every layer, but F1 at the selected thresholds is lower than persistence for BASE1–BASE3. Active-height MAE is also higher than persistence for BASE1, while operational-height MAE is lower than persistence for BASE2 and BASE3 but higher for BASE1. These different outcomes should be considered together; one metric alone does not establish operational readiness.
 
-### VERVIS regression performance
+### Notebook 05: MAE improvement experiment
 
-For active VERVIS predictions, the LSTM regression head achieved the following errors:
+Notebook 05 tested MSE and Huber regression losses, different regression-loss weights, and additional BASE3 regression weighting. It selected `huber_weight_4` (Huber height loss with regression weight 4; standard BASE3 weight) at epoch 1 using validation data: macro active-height MAE **3,068.6 ft**, with macro PR-AUC **0.6930**. This met the experiment’s PR-AUC guard: the selected value was within 0.02 of the grid-best 0.6952. The test split was held out during selection.
 
-| Metric | LSTM |
-|---|---:|
-| Mean Absolute Error (MAE) | **537.4 ft** |
-| Root Mean Squared Error (RMSE) | **861.1 ft** |
+The table compares the selected experiment with the Notebook 03 checkpoint on the **same strictly time-aligned test windows** (15-second input cadence and target within 15 seconds of the intended 30-minute offset). MAE and RMSE are conditional on the observed layer being active:
 
-The regression metrics measure the prediction error in vertical visibility height (feet), evaluated on active VERVIS samples.
+| Layer | Active samples | Notebook 03 MAE | Experiment MAE | MAE reduction | Notebook 03 RMSE | Experiment RMSE |
+|---|---:|---:|---:|---:|---:|---:|
+| BASE1 | 117,036 | 3,851.9 ft (1,174.1 m) | 3,230.4 ft (984.6 m) | 16.1% | 5,566.6 ft (1,696.7 m) | 5,770.7 ft (1,758.9 m) |
+| BASE2 | 22,036 | 3,190.0 ft (972.3 m) | 2,603.8 ft (793.6 m) | 18.4% | 4,423.2 ft (1,348.2 m) | 4,292.5 ft (1,308.4 m) |
+| BASE3 | 4,376 | 2,952.2 ft (899.8 m) | 2,043.3 ft (622.8 m) | 30.8% | 3,568.4 ft (1,087.7 m) | 2,849.0 ft (868.4 m) |
 
-> **Data-count note:** The handwritten confusion-matrix counts sum to 374,711, which is 1,899 fewer than the listed test split size (376,610). Also, TP + FN = 27,465, which is 106 fewer than the test active-target count (27,571). The accuracy above is the value recorded in the handwritten summary; these count discrepancies should be reconciled against the evaluation notebook/output before treating the metrics as final.
+On these matched windows, macro PR-AUC increased from **0.5617** for the Notebook 03 checkpoint to **0.5717** for the experiment. BASE1 MAE improved while its RMSE increased, indicating that its larger errors did not improve. Notebook 04's full test evaluation uses different windows/counts, so its values should not be directly compared with this experiment table. The experiment checkpoint is saved separately and does not replace the Notebook 03 checkpoint.
 
-## Overfitting-reduction experiments
+> **Reproducibility note:** the saved CloudBase test report identifies Lucknow RWY27, but Notebook 04 warns that cached cell outputs may be stale. Rerun the workflow and confirm the generated report before relying on notebook-displayed outputs for a new evaluation.
 
-Experiments were conducted to investigate generalization by modifying model capacity and regularization.
-
-| Experiment | Hidden size | Dropout | Weight decay | Best validation PR-AUC |
-|---|---:|---:|---:|---:|
-| Original baseline | 128 | 0.2 | 0.0001 | 0.017519 |
-| Increased dropout | 128 | 0.4 | 0.0001 | 0.017008 |
-| Increased weight decay | 128 | 0.2 | 0.001 | 0.016078 |
-| Reduced hidden size | 64 | 0.2 | 0.0001 | 0.019015 |
-| Reduced size + increased dropout | 64 | 0.4 | 0.0001 | **0.019578** |
-
-The best experiment so far—**hidden size 64 with dropout 0.4**—improved validation PR-AUC by approximately **11.75% relative to the original baseline**. These results are from experiments and should be verified across additional random seeds before drawing firm conclusions. The test split should remain reserved for final evaluation.
+The reported height units use **1 ft = 0.3048 m**. The saved metrics and experiment outputs are generated under `artifacts/reports/` and `artifacts/cloudbase_mae_experiments/`; those generated artifacts are excluded from Git by the repository's ignore rules.
 
 ## Repository contents
 
-- `data/` — directory structure for local input data. Data files are not committed; add authorized source files locally before running the notebooks.
-- `notebooks/` — the project workflow, from raw-file consolidation through model evaluation and experiments.
-- `artifacts/` — directory structure for locally generated checkpoints, scalers, reports, and experiment outputs. Artifact files are not committed.
-- `file_full_form.md` — explanations of selected sensor fields and aviation terms.
+- `data/` — directory structure for local CloudBase inputs and generated train/validation/test data. Dataset files are not committed; add authorized source data locally before running the notebooks.
+- `notebooks/` — the CloudBase workflow, from HIS consolidation through model evaluation and MAE experiments.
+- `artifacts/` — directory structure for generated CloudBase checkpoints, scalers, reports, and experiment outputs. Generated artifacts are not committed.
+- `CLOUD_BASE_Prediction_Instructions.md` — project-specific instructions for the CloudBase workflow.
 
 ## Notebook sequence
 
-1. `00_HIS_to_CSV_Consolidation.ipynb` — consolidate raw HIS data into CSV files.
-2. `01_Data_Ingestion_and_QC.ipynb` — ingest and quality-check the observations.
-3. `02_Feature_Engineering_and_Split.ipynb` — prepare model features and data splits.
-4. `03_LSTM_Training_and_Tuning.ipynb` — train and tune LSTM models.
-5. `04_Evaluation_and_Inference.ipynb` — evaluate models and run inference.
-6. `05_Overfitting_Improvement_Experiments.ipynb` — run experiments intended to improve generalization.
+1. `00_CloudBase_HIS_to_CSV.ipynb` — consolidate CloudBase HIS data into CSV files.
+2. `01_CloudBase_Ingestion_and_QC.ipynb` — ingest and quality-check RWY27 observations.
+3. `02_CloudBase_Feature_Engineering.ipynb` — prepare features and chronological train/validation/test splits.
+4. `03_CloudBase_LSTM_Training.ipynb` — train the BASE1–BASE3 dual-head LSTM checkpoint.
+5. `04_CloudBase_Evaluation_and_Inference.ipynb` — select thresholds using validation data, evaluate on test data, and run inference.
+6. `05_CloudBase_MAE_Improvement_Experiments.ipynb` — compare height-loss experiments and evaluate the selected experiment on aligned test windows.
 
-Open the notebooks in sequence in a Jupyter environment. Review any data and output paths in a notebook before running it. The data and artifact files are intentionally excluded from Git, so provide the required inputs locally and run earlier notebooks to generate outputs needed by later steps.
+Run the relevant workflow notebooks in sequence in a Jupyter environment. Review data and output paths before running them. Data and generated artifact files are intentionally excluded from Git; provide authorized inputs locally and run earlier notebooks to generate outputs needed by later steps.
 
-## Data and use
+## Data and intended use
 
-The raw files contain airport weather sensor observations. Follow the terms that apply to the original data source when using or redistributing those files. Model outputs are experimental and are not intended for operational aviation decisions.
+The raw files contain airport weather observations. Follow the terms that apply to the original data source when using or redistributing those files. Model outputs are experimental and are not intended for operational aviation decisions.
 
 ## License
 
